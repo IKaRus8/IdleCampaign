@@ -142,7 +142,7 @@ namespace GameLogic.State
 		}
 		private void ChangeStateInAttack()
 		{
-			_unitOptions.SquadRigidbody.velocity = Vector3.forward;
+			_unitOptions.SquadRigidbody.linearVelocity = Vector3.forward;
 		}
 	}
 }

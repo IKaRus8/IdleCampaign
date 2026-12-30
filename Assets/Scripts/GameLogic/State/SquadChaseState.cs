@@ -16,7 +16,7 @@ namespace GameLogic.State
 		}
 		public override void RunCurrentState()
 		{
-			_squadRigidbody.velocity = Vector3.forward * (_velocity + speedChase);
+			_squadRigidbody.linearVelocity = Vector3.forward * (_velocity + speedChase);
 		}
 	}
 }
