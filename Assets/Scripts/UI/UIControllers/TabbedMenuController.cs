@@ -1,7 +1,4 @@
-using System;
-using System.Collections;
 using System.Collections.Generic;
-using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace UI.UIController
@@ -15,6 +12,7 @@ namespace UI.UIController
         private const string contentNameSuffix = "Content";
 
         private readonly VisualElement root;
+        private readonly List<Button> registeredTabs = new();
 
         public TabbedMenuController(VisualElement root)
         {
@@ -24,12 +22,20 @@ namespace UI.UIController
 
         public void RegisterTabCallbacks()
         {
-            UQueryBuilder<Button> tabs = GetAllTabs();
-            tabs.ForEach((Button tab) =>
-            {
+            UnregisterTabCallbacks();
+            GetAllTabs().ToList(registeredTabs);
+            foreach (Button tab in registeredTabs)
                 tab.RegisterCallback<ClickEvent>(TabOnClick);
-            });
         }
+
+        internal void UnregisterTabCallbacks()
+        {
+            foreach (Button tab in registeredTabs)
+                tab.UnregisterCallback<ClickEvent>(TabOnClick);
+
+            registeredTabs.Clear();
+        }
+
         private void TabOnClick(ClickEvent evt)
         {
             Button clickedTab = evt.currentTarget as Button;
