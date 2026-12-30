@@ -1,18 +1,68 @@
 # IdleCampaign · Аудит плагинов и инструментов
 
-**Heat UI можно убрать первым.** Рабочее меню уже построено на встроенном UI Toolkit. Для следующего экрана достаточно собственных компонентов, разметки UXML и стилей USS. Из сторонних библиотек с игровым кодом разумнее всего заменить UniRx. UniTask и Extenject стоит сохранить до проверки совместимости с Core из WordArena.
+**В рабочей копии на базе `0fcb079` удалены Heat UI, Hovl Studio, остатки Editor Enhancers и две демоигры Extenject.** Меню использует UI Toolkit. Сохранены Input System, uGUI и TextMesh Pro, графика DogKnight и материалы дороги.
 
-Проверена ревизия `aec63d6` ветки `develop` на [Unity 6000.7.1f1](../ProjectSettings/ProjectVersion.txt). Это снимок зависимостей и рекомендации по рефакторингу. На момент проверки все перечисленные пакеты и ассеты остаются в проекте.
+[Перейти к карточкам IC-50–IC-61](#tasks) · [Исходный аудит](#audit)
 
-[Перейти к карточкам IC-50–IC-61](#tasks)
+## Удалённые ассеты
 
-## Сторонние библиотеки и ассеты
+Пути указаны от `Assets/`. Удалены и сами каталоги, и все связанные файлы `.meta`, включая метаданные корневых папок.
+
+| Задача | Каталог | Байт без `.meta` |
+| --- | --- | ---: |
+| IC-50 | `Heat - Complete Modern UI` | 78 940 361 |
+| IC-51 | `Hovl Studio` | 78 159 642 |
+| IC-51 | `Editor Enhancers Bundle` | 704 927 |
+| IC-53 | `Plugins/Zenject/OptionalExtras/SampleGame1 (Beginner)` | 17 730 935 |
+| IC-53 | `Plugins/Zenject/OptionalExtras/SampleGame2 (Advanced)` | 920 705 |
+| **Всего** | | **176 456 570** |
+
+В исходниках эти файлы занимали **168,3 МиБ** плюс 1 752 292 байта метаданных. Влияние на размер Player можно оценить только по сопоставимым сборкам.
+
+До удаления проверили GUID, код и строки в `Assets`, `Packages` и `ProjectSettings`, обращения к Michsky, ссылки из сцен и `.asmdef`, восемь путей `Resources` и пять ключей [Addressables](../Assets/AddressableAssetsData/AssetGroups/). Внешних потребителей не нашли. Три ссылки между демоиграми остались внутри удаляемого набора. Статический поиск не исключает загрузку по вычисляемому пути.
+
+### Как повторить очистку Extenject при обновлении
+
+В [Extenject 9.2.0](../Assets/Plugins/Zenject/package.json) список исключений ограничен двумя строками IC-53 из таблицы. При обновлении заново проверьте пути и внешние ссылки, затем исключите обе демоигры вместе с их `.meta`. Сохраните [лицензию](../Assets/Plugins/Zenject/LICENSE.txt) и GUID оставшихся ассетов.
+
+- [Сборка Zenject](../Assets/Plugins/Zenject/zenject.asmdef) нужна игровым инсталлерам. Она включает `Signals`, которые используют шесть файлов [модульных тестов](../Assets/Plugins/Zenject/OptionalExtras/UnitTests/Editor/Signals/).
+- На [TestFramework](../Assets/Plugins/Zenject/OptionalExtras/TestFramework/Zenject-TestFramework.asmdef) ссылаются `Zenject-IntegrationTests`, `Zenject-IntegrationTests-Editor` и `Zenject-UnitTests-Editor`. Интеграционные тесты [загружают ресурсы по строковым путям](../Assets/Plugins/Zenject/OptionalExtras/IntegrationTests/Tests/Util/FixtureUtil.cs). Сохранены 59 файлов в `Resources` с 58 уникальными путями загрузки. В `AutoLoader` и `Decorators` есть по файлу `ZenjectDefaultSceneContractConfig.asset`.
+- `ReflectionBaking` и `MemoryPoolMonitor` сохранены как отдельные инструменты Editor. [ReflectionBakingBuildObserver](../Assets/Plugins/Zenject/OptionalExtras/ReflectionBaking/Unity/ReflectionBakingBuildObserver.cs) подписывается на завершение компиляции и пропускает обработку без активных настроек. Ассет `ZenjectReflectionBakingSettings` в проекте не найден.
+
+## Addressables и пакеты Unity
+
+**IC-01.** В Addressables 4.2.0 отсутствует скрипт старого сборщика `BuildScriptVirtualMode`. Удалены его ассет с `.meta` и пустой слот в [настройках](../Assets/AddressableAssetsData/AddressableAssetSettings.asset#L127). Активным остался [BuildScriptSchemaDriven](../Assets/AddressableAssetsData/DataBuilders/BuildScriptSchemaDriven.asset) с прежним GUID. Его индекс изменился с 4 на 3.
+
+**IC-02.** Из [Unit](../Assets/Scripts/Models/Unit.cs), [IEnemy](../Assets/Scripts/Models/Interfaces/IEnemy.cs) и [EnemyManager](../Assets/Scripts/GameLogic/Services/EnemyServices/EnemyManager.cs) убрали импорты `Codice.Client`, из [EnemyChaseState](../Assets/Scripts/GameLogic/StateEnemy/EnemyChaseState.cs) — `log4net.Util`. До удаления пакетов прошла компиляция скриптов Editor и Android Player. Получены 37 DLL для Player без редакторских библиотек Plastic. Сборка APK в эту проверку не входила.
+
+**IC-54 и IC-52.** В изолированной копии Unity 6000.7.1f1 для Android пакеты снимали по одному через UPM. Изначально было 56 прямых зависимостей в [манифесте](../Packages/manifest.json) и 69 записей в [packages-lock.json](../Packages/packages-lock.json).
+
+| Снятая прямая зависимость | Прямые / всего | Основание и изменение графа |
+| --- | ---: | --- |
+| Timeline 6.7.0 | 55 / 68 | Игровых временных шкал нет. Cinemachine 6.7.0 подключает поддержку Timeline условно через `CINEMACHINE_TIMELINE`. |
+| Burst 2.0.0 | 54 / 68 | Прямых вызовов в игре нет. Cinemachine требует Splines 2.9.2, где использование Burst условно (`UNITY_BURST_ENABLED`). Burst остался зависимостью Collections на глубине 1. |
+| Collections 6.7.0 | 53 / 64 | В игре вызовов нет. Splines использует пространство имён `Unity.Collections`, но пакет в его зависимостях UPM не указан. Вместе с Collections ушли Burst, `com.unity.nuget.mono-cecil` 1.11.6 и `com.unity.test-framework.performance` 6.7.0. |
+| 2D Sprite 1.0.0 | 52 / 63 | Пакет добавляет Sprite Editor. Зависимых пакетов и обращений к его API в проекте не найдено. [EmojiOne](../Assets/TextMesh%20Pro/Sprites/EmojiOne.png.meta#L66) импортируется как обычная текстура (`textureType: 0`) без нарезки. |
+| Collab Proxy 2.15.0 | 51 / 62 | Проект хранится в Git. После IC-02 сборки не требуют Plastic. |
+| Multiplayer Center 3.0.0 | 50 / 61 | Сетевых сценариев и зависимостей от инструментов Multiplayer Center не найдено. |
+
+При ранней проверке на графе 52 / 63 камера следовала за игроком в RoadScene, а повторный импорт пробного спрайта сохранил его имя и идентификаторы. Интеграции Rider 3.1.2 и Visual Studio 2.0.29 оставили для генерации файлов проекта. Команда не подтвердила, какими IDE пользуется.
+
+<a name="audit"></a>
+
+## Исходный аудит и рекомендации
+
+Далее приведены состав проекта и рекомендации для ревизии `aec63d6` ветки `develop` на [Unity 6000.7.1f1](../ProjectSettings/ProjectVersion.txt) до очистки. Ссылки открывают сохранившиеся файлы рабочей копии.
+
+Первым кандидатом на удаление был Heat UI. Рабочее меню уже построено на встроенном UI Toolkit. Для следующего экрана достаточно собственных компонентов, разметки UXML и стилей USS. Из сторонних библиотек с игровым кодом разумнее всего заменить UniRx. UniTask и Extenject стоит сохранить до проверки совместимости с Core из WordArena.
+
+### Сторонние библиотеки и ассеты
 
 | Что установлено | Объём в Assets | Файлов C# | Что обнаружено и как поступить |
 | --- | ---: | ---: | --- |
-| [Heat — Complete Modern UI 1.0.6](../Assets/Heat%20-%20Complete%20Modern%20UI/Read%20Me.txt) | 75,3 МиБ | 116 | Удалить. Ссылок на Heat из игры не найдено. Внутри есть демонстрационные сцены, собственные ресурсы, зависимости от Input System, uGUI и TextMesh Pro. |
-| [Hovl Studio — Magic effects pack](../Assets/Hovl%20Studio/) | 74,5 МиБ | 0 | Удалить. Внешних ссылок на эффекты не найдено. У профиля `Resources/Settings/PP low.asset` четыре ссылки на скрипты, для которых не нашлось соответствующих GUID. |
-| [Editor Enhancers Bundle](../Assets/Editor%20Enhancers%20Bundle/) | 0,7 МиБ | 0 | Удалить оставшийся PDF. Исполняемых расширений в этой папке нет. |
+| Heat — Complete Modern UI 1.0.6 | 75,3 МиБ | 116 | Удалить. Ссылок на Heat из игры не найдено. Внутри есть демонстрационные сцены, собственные ресурсы, зависимости от Input System, uGUI и TextMesh Pro. |
+| Hovl Studio — Magic effects pack | 74,5 МиБ | 0 | Удалить. Внешних ссылок на эффекты не найдено. У профиля `Resources/Settings/PP low.asset` четыре ссылки на скрипты, для которых не нашлось соответствующих GUID. |
+| Editor Enhancers Bundle | 0,7 МиБ | 0 | Удалить оставшийся PDF. Исполняемых расширений в этой папке нет. |
 | [DogKnight](../Assets/DogKnight/) | 71,8 МиБ | 0 | Сохранить до замены графики. Игровые префабы [DogPBR](../Assets/Prefabs/Characters/Players/DogPBR.prefab) и [DogPolyart](../Assets/Prefabs/Characters/Enemies/DogPolyart.prefab) используют модели, оружие, материалы и контроллер анимации. |
 | [Extenject 9.2.0](../Assets/Plugins/Zenject/package.json) · API Zenject | 20,8 МиБ | 577 | Сохранить внедрение зависимостей. Отдельно проверить примеры, тестовые ресурсы и редакторские дополнения в `OptionalExtras`. Две демонстрационные игры занимают около 17,8 МиБ. |
 | UniRx 7.1.0 | Через OpenUPM | — | Заменить уведомления дороги событиями C#, а диспетчер корутин в бою — таймерами или корутинами Unity. |
@@ -20,7 +70,7 @@
 
 Объём рассчитан по файлам в соответствующих каталогах без `.meta`. Первые три позиции занимают около **150 МиБ на диске**. Изменение размера Player можно определить только по сопоставимым сборкам. В Heat и Hovl есть папки `Resources`, поэтому перед удалением нужно проверить также загрузку по строковым путям.
 
-## Интерфейс без Heat
+### Интерфейс без Heat
 
 В [StartMenuScene](../Assets/Scenes/StartMenuScene.unity#L389) компонент `UIDocument` ссылается на [PanelSettings](../Assets/UI%20Toolkit/PanelSettings.asset) и [BootUIDocument.uxml](../Assets/Scripts/UI/UIDocuments/BootUIDocument.uxml). Стили задаёт [TabbedMenu.uss](../Assets/Scripts/UI/UIStyle/TabbedMenu.uss). [TabbedMenuController](../Assets/Scripts/UI/UIControllers/TabbedMenuController.cs) переключает вкладки, а [MainMenuController](../Assets/Scripts/UI/UIControllers/MainMenuController.cs) обрабатывает Play и запрашивает загрузку дороги. Во вкладках Store и Squad пока только подписи.
 
@@ -37,11 +87,11 @@
 
 Сохранить привязки [PlayerParent и EnemiesParent](../Assets/Scenes/RoadScene.unity#L291) из [UIContainer](../Assets/Scripts/UI/Models/UIContainer.cs) до их переноса к владельцу объектов сцены. Ими пользуются [загрузчик игрока](../Assets/Scripts/UI/Services/SceneLoader.cs) и [фабрика врагов](../Assets/Scripts/GameLogic/Services/EnemyServices/EnemyFactory.cs).
 
-Даже после переноса панели отключать uGUI рано. В UniRx 7.1.0 есть расширения для `UnityEngine.UI` и `EventSystems`. В игре остались статические импорты [CanvasScaler](../Assets/Scripts/GameLogic/State/UnitAttackState.cs#L12) и [EventTrigger](../Assets/Scripts/GameLogic/StateEnemy/EnemyChaseState.cs#L11). После устранения этих связей проверить сборки, ввод и ссылки на шрифты, затем решить, можно ли удалить пакет uGUI и ресурсы TextMesh Pro.
+Даже после переноса панели отключать uGUI рано. В UniRx 7.1.0 есть расширения для `UnityEngine.UI` и `EventSystems`. В игре остались статические импорты [CanvasScaler](../Assets/Scripts/GameLogic/State/UnitAttackState.cs#L12) и [EventTrigger](../Assets/Scripts/GameLogic/StateEnemy/EnemyChaseState.cs#L10). После устранения этих связей проверить сборки, ввод и ссылки на шрифты, затем решить, можно ли удалить пакет uGUI и ресурсы TextMesh Pro.
 
-## Где собственный код оправдан
+### Где собственный код оправдан
 
-### UniRx и бой
+#### UniRx и бой
 
 [SegmentContainer](../Assets/Scripts/GameLogic/Controllers/SegmentContainer.cs) через [ISegmentContainer](../Assets/Scripts/GameLogic/Interfaces/ISegmentContainer.cs) публикует два значения.
 
@@ -52,19 +102,19 @@
 
 [UnitAttackState](../Assets/Scripts/GameLogic/State/UnitAttackState.cs#L25) и [EnemyAttackState](../Assets/Scripts/GameLogic/StateEnemy/EnemyAttackState.cs#L23) используют `MainThreadDispatcher.StartCoroutine`. Сохранить немедленный первый удар, индивидуальный интервал атаки и отсутствие повторного урона в течение ожидания. Проверить смерть цели и выход из сцены. Затем убрать ссылки на UniRx из [GameLogic](../Assets/Scripts/GameLogic/GameLogic.asmdef) и [GameLogic.Interfaces](../Assets/Scripts/GameLogic/Interfaces/GameLogic.Interfaces.asmdef).
 
-### Камера
+#### Камера
 
 В [RoadScene](../Assets/Scenes/RoadScene.unity#L1547) у PlayerVcam одна цель для Follow и LookAt. Камера использует [смещение и сглаживание](../Assets/Scenes/RoadScene.unity#L1128). Четыре компонента Cinemachine из этой сцены находятся в `Runtime/Deprecated` установленного пакета. Аналогичные ссылки есть в [SampleScene](../Assets/Scenes/SampleScene.unity).
 
 Для прямого коридора можно испытать небольшой контроллер слежения. Перед заменой сравнить кадр, плавность, поведение при остановке, бое и возобновлении движения. Если преимущества не подтвердятся, оставить Cinemachine и оценить переход на актуальные компоненты пакета.
 
-### Что зависит от будущего Core
+#### Что зависит от будущего Core
 
 [ProjectInstaller](../Assets/Scripts/DI/Installers/ProjectInstaller.cs) и [RoadSceneMainInstaller](../Assets/Scripts/DI/Installers/RoadSceneMainInstaller.cs) создают сервисы через Extenject. В проекте есть [ProjectContext](../Assets/Resources/ProjectContext.prefab) и контексты трёх игровых сцен. UniTask участвует в [ожидании инициализации](../Assets/Scripts/UI/Interfaces/IAsyncInitialization.cs), [загрузке ресурсов](../Assets/Scripts/UI/Services/ResourceLoadService.cs) и [смене сцен](../Assets/Scripts/UI/Services/SceneLoadService.cs).
 
 [Архитектура проекта](../ARCHITECTURE.md#core-map) предусматривает общие сервисы из Core WordArena. На проверенной ревизии пакет ещё не подключён. Перед заменой этих библиотек сопоставить фактические зависимости Core, время жизни сервисов, обработку ошибок, отмену и освобождение ресурсов. Исключить вторую копию Extenject. Если Core совместим с текущим стеком, после вывода UniRx из сторонних библиотек игрового кода могут остаться только UniTask и Extenject.
 
-## Пакеты и инструменты Unity
+### Пакеты и инструменты Unity
 
 | Пакет | Версия | Решение и основание |
 | --- | --- | --- |
@@ -86,11 +136,11 @@
 | Unity Version Control · Collab Proxy | 2.15.0 | Для проекта используется Git. Перед удалением устранить редакторские импорты из игровых сборок. |
 | Rider / Visual Studio | 3.1.2 / 2.0.29 | Сохранить интеграции редакторов, которыми пользуется команда. |
 
-**Риск для сборки Player.** Импорты `Codice` и `log4net` обнаружены в [Unit](../Assets/Scripts/Models/Unit.cs#L1), [IEnemy](../Assets/Scripts/Models/Interfaces/IEnemy.cs#L1), [EnemyManager](../Assets/Scripts/GameLogic/Services/EnemyServices/EnemyManager.cs#L1) и [EnemyChaseState](../Assets/Scripts/GameLogic/StateEnemy/EnemyChaseState.cs#L2). Соответствующие DLL находятся в `Lib/Editor` пакета Collab Proxy. Сначала убрать лишние импорты и проверить компиляцию, затем проверить проект и Player без пакета.
+**Риск для сборки Player на момент аудита.** Четыре импорта в игровых сборках ссылались на пространства имён из редакторских DLL Collab Proxy. Рекомендация — убрать эти импорты до удаления пакета и проверить компиляцию Player.
 
 <a name="tasks"></a>
 
-## Задачи рефакторинга
+### Задачи рефакторинга
 
 Начать можно с удаления Heat, перехода дороги на события и переноса панели загрузки. Эти три работы независимы. Порядок внутри каждой цепочки определяют обязательные предпосылки в [Backlog.md](backlog-workflow.md).
 
@@ -111,7 +161,7 @@
 
 Полный жизненный цикл таймеров и подписок остаётся в [IC-15](../backlog/tasks/ic-15%20-%20Завершать-загрузки-таймеры-и-подписки-вместе-с-забегом.md). Подключение сервиса экранов Core к меню и панели загрузки описано в [IC-47](../backlog/tasks/ic-47%20-%20Подключить-общие-экраны-события-и-привязки-UI.md).
 
-## Предлагаемый порядок работ
+### Предлагаемый порядок работ
 
 1. Удалить Heat, Hovl и оставшийся PDF после проверки строковых загрузок. Проверить меню и переход на дорогу.
 2. Устранить редакторские импорты. Проверить отключение Collab Proxy и Multiplayer Center.
@@ -121,8 +171,8 @@
 6. Сравнить собственную камеру с Cinemachine на одинаковом участке дороги.
 7. После поставки Core пересмотреть Extenject, UniTask и возможные дубли общих сервисов.
 
-## Что проверено
+### Что проверено
 
 В [манифесте](../Packages/manifest.json) 56 прямых зависимостей, в том числе 39 модулей `com.unity.modules.*`. В [файле зафиксированных версий](../Packages/packages-lock.json) 69 записей с учётом косвенных зависимостей. Все прямые версии совпадают. Дополнительно проверены C#, файлы `.asmdef`, текстовая сериализация сцен и префабов, связи GUID с `.meta`, Addressables, настройки проекта и локальный кэш пакетов.
 
-Проверка статическая. Отсутствие найденных ссылок не исключает загрузку по вычисляемому пути. Unity и Player в рамках аудита не запускались. В [EditorBuildSettings](../ProjectSettings/EditorBuildSettings.asset#L6) список сцен пуст. После изменений отдельно проверить сборку и запуск Player, а в Editor пройти путь Boot → Home → Squad → Home → Play → RoadScene, дождаться появления игрока и противника и проверить бой.
+Проверка статическая. Отсутствие найденных ссылок не исключает загрузку по вычисляемому пути. Unity и Player в рамках аудита не запускались. В [EditorBuildSettings](../ProjectSettings/EditorBuildSettings.asset#L7) список сцен пуст. После изменений отдельно проверить сборку и запуск Player, а в Editor пройти путь Boot → Home → Squad → Home → Play → RoadScene, дождаться появления игрока и противника и проверить бой.

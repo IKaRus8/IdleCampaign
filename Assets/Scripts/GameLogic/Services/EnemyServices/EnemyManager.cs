@@ -1,5 +1,4 @@
-﻿using Codice.Client.Common;
-using GameInfoModels.Interfaces;
+﻿using GameInfoModels.Interfaces;
 using GameLogic.Interfaces;
 using Models.Interfaces;
 using System;

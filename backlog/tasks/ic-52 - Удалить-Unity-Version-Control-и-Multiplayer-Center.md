@@ -1,9 +1,10 @@
 ---
 id: IC-52
 title: Удалить Unity Version Control и Multiplayer Center
-status: ToDo
+status: Done
 assignee: []
 created_date: '2026-12-30T09:42:00Z'
+updated_date: '2026-12-30T11:28:00Z'
 labels: []
 dependencies:
   - IC-02
@@ -14,17 +15,8 @@ type: Chore
 ordinal: 52000
 ---
 
-## Description
+## Final Summary
 
-<!-- SECTION:DESCRIPTION:BEGIN -->
-**Ведёт** `developer` · [Аудит зависимостей](../../docs/plugins.md)
-
-Игра хранится в Git. После очистки редакторских импортов в IC-02 проверить отсутствие рабочих зависимостей от Plastic и многопользовательских инструментов. Снять ненужные com.unity.collab-proxy и com.unity.multiplayer.center через Package Manager.
-<!-- SECTION:DESCRIPTION:END -->
-
-## Acceptance Criteria
-<!-- AC:BEGIN -->
-- [ ] #1 Проверены игровые и редакторские сборки, плагины и настройки проекта. Ни одна нужная сборка не требует Codice, log4netPlastic или Multiplayer Center.
-- [ ] #2 После повторного разрешения пакетов в манифесте и lock-файле нет удалённых пакетов. У оставленных зависимостей указаны реальные потребители.
-- [ ] #3 Editor и скрипты Android Player компилируются без пропавших пространств имён. Git и локальные настройки разработчиков не изменены.
-<!-- AC:END -->
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Через UPM сняты Collab Proxy и Multiplayer Center. После очистки скомпилированы 65 сборок Editor и 34 сборки скриптов Android Player. Локальная ветка codex/ic-50-plugin-cleanup. Требования в Git на 0fcb079.
+<!-- SECTION:FINAL_SUMMARY:END -->

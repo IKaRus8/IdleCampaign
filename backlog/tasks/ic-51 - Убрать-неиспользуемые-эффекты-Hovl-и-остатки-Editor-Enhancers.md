@@ -1,9 +1,10 @@
 ---
 id: IC-51
 title: Убрать неиспользуемые эффекты Hovl и остатки Editor Enhancers
-status: ToDo
+status: Done
 assignee: []
 created_date: '2026-12-30T09:42:00Z'
+updated_date: '2026-12-30T11:28:00Z'
 labels: []
 dependencies: []
 documentation:
@@ -13,17 +14,8 @@ type: Chore
 ordinal: 51000
 ---
 
-## Description
+## Final Summary
 
-<!-- SECTION:DESCRIPTION:BEGIN -->
-**Ведёт** `developer` · [Аудит зависимостей](../../docs/plugins.md)
-
-Проверить Hovl Studio с демосценой и профилем Resources/Settings/PP low.asset, а также единственный PDF Editor Enhancers Bundle. Удалить подтверждённо неиспользуемые каталоги с метаданными. Сохранить графику DogKnight и материалы дороги.
-<!-- SECTION:DESCRIPTION:END -->
-
-## Acceptance Criteria
-<!-- AC:BEGIN -->
-- [ ] #1 По GUID, путям Resources, строкам и группам Addressables подтверждено отсутствие внешних потребителей. Для найденного потребителя сохранён нужный ресурс и указана причина.
-- [ ] #2 После очистки нет осиротевших .meta и новых потерянных ссылок. Проверены чистый импорт и создание DogPBR и DogPolyart на дороге.
-- [ ] #3 Изменение размера исходников указано отдельно от размера Player. Экономия в Player приводится только при наличии сопоставимых сборок.
-<!-- AC:END -->
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Удалены Hovl Studio и PDF Editor Enhancers с метаданными. Исходники уменьшены на 78 864 569 байт без .meta. Проверены DogPBR и DogPolyart на дороге. Размер Player не измерялся. Локальная ветка codex/ic-50-plugin-cleanup. Требования в Git на 0fcb079.
+<!-- SECTION:FINAL_SUMMARY:END -->

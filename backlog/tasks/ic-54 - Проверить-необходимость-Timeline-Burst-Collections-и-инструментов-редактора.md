@@ -1,9 +1,10 @@
 ---
 id: IC-54
 title: Проверить необходимость Timeline, Burst, Collections и инструментов редактора
-status: ToDo
+status: Done
 assignee: []
 created_date: '2026-12-30T09:42:00Z'
+updated_date: '2026-12-30T11:28:00Z'
 labels: []
 dependencies: []
 documentation:
@@ -13,17 +14,8 @@ type: Chore
 ordinal: 54000
 ---
 
-## Description
+## Final Summary
 
-<!-- SECTION:DESCRIPTION:BEGIN -->
-**Ведёт** `developer` · [Аудит зависимостей](../../docs/plugins.md)
-
-Сократить прямые зависимости Unity по фактическому использованию. Проверить Timeline, Burst, Collections, 2D Sprite и интеграции Rider и Visual Studio. Учитывать связи Cinemachine и Splines, рабочие IDE команды и повторный импорт ассетов.
-<!-- SECTION:DESCRIPTION:END -->
-
-## Acceptance Criteria
-<!-- AC:BEGIN -->
-- [ ] #1 Для каждого пакета указаны потребители, транзитивные связи, версия и решение. Для IDE зафиксированы используемые командой редакторы. При отсутствии подтверждения интеграция сохраняется.
-- [ ] #2 Неиспользуемые прямые записи сняты по отдельности. Unity повторно разрешает зависимости без ручной правки транзитивных записей. Нужные по графу пакеты сохранены.
-- [ ] #3 После чистого импорта проверены компиляция, генерация проекта для используемой IDE, импорт спрайтов, движение камеры и переход из меню на дорогу. При регрессии возвращён конкретный пакет и указана причина.
-<!-- AC:END -->
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Сняты прямые Timeline, Burst, Collections и 2D Sprite. Проверены генераторы Rider и Visual Studio, повторный импорт пробного спрайта и движение камеры. Решения по пакетам приведены в docs/plugins.md. Локальная ветка codex/ic-50-plugin-cleanup. Требования в Git на 0fcb079.
+<!-- SECTION:FINAL_SUMMARY:END -->
