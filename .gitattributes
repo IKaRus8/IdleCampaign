@@ -1,0 +1,3 @@
+# Preserve the upstream DOTween bytes, including line endings and trailing whitespace.
+Assets/Plugins/DOTween/** -text whitespace=cr-at-eol,-blank-at-eol
+Assets/Plugins/DOTween.meta -text whitespace=cr-at-eol,-blank-at-eol

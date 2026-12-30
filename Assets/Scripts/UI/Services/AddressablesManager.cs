@@ -1,11 +1,35 @@
-using UI.Interfaces;
+using System;
+using System.Runtime.ExceptionServices;
+using Core.Initialization.Interfaces;
+using Cysharp.Threading.Tasks;
 using UnityEngine.AddressableAssets;
+using UnityEngine.AddressableAssets.ResourceLocators;
+using UnityEngine.ResourceManagement.AsyncOperations;
 
-
-public class AddressablesManager
+public class AddressablesManager : IInitializableAsync
 {
-    public AddressablesManager()
+    private ExceptionDispatchInfo _initializationFailure;
+
+    public async UniTask InitializeAsync()
     {
-        Addressables.InitializeAsync();
+        // Addressables can report success from a retained locator after initialization failed.
+        _initializationFailure?.Throw();
+
+        AsyncOperationHandle<IResourceLocator> handle = default;
+        try
+        {
+            handle = Addressables.InitializeAsync(autoReleaseHandle: false);
+            await handle.ToUniTask();
+        }
+        catch (Exception exception)
+        {
+            _initializationFailure = ExceptionDispatchInfo.Capture(exception);
+            throw;
+        }
+        finally
+        {
+            if (handle.IsValid())
+                Addressables.Release(handle);
+        }
     }
 }

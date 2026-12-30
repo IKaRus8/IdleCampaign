@@ -6,6 +6,8 @@
         "Extensions",
         "Unity.Addressables",
         "UniTask",
+        "UniTask.Addressables",
+        "Core.Initialization",
         "Unity.ResourceManager",
         "GameInfoModels.Interfaces",
         "Models.Interfaces"
