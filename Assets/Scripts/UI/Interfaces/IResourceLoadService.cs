@@ -7,7 +7,7 @@ namespace UI.Interfaces
 {
     public interface IResourceLoadService
     {
-        UniTask<GameObject> InstantiateAssetAsync(string key, Transform parent);
+        UniTask<GameObject> InstantiateAssetAsync(string key, Transform parent, Pose? worldPose = null);
         UniTask<List<T>> LoadAssetsAsync<T>(string label);
         UniTask<T> LoadAsyncComponent<T>(string key) where T : Component;
         UniTask<GameObject> LoadAsyncGO(string key);

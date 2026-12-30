@@ -4,6 +4,7 @@ using Models;
 using Models.Interfaces;
 using UI.Interfaces;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace GameLogic.Services
 {
@@ -19,8 +20,18 @@ namespace GameLogic.Services
 
         public async UniTask<IEnemy> CreateEnemy(Vector3 newPos, string enemyKey)
         {
-            var enemy = await _resourceLoadService.InstantiateAssetAsync(enemyKey, _uiContainerObjectsParents.EnemiesParent);
-            return new Enemy(enemy, newPos);
+            var parent = _uiContainerObjectsParents.EnemiesParent;
+            var position = parent.TransformPoint(newPos);
+            if (!NavMesh.SamplePosition(position, out var hit, 2f, NavMesh.AllAreas))
+            {
+                Debug.LogError($"No NavMesh near {position} for {enemyKey}");
+                return null;
+            }
+
+            // NavMeshAgent binds during instantiation, before the model is constructed.
+            var pose = new Pose(hit.position, parent.rotation * Quaternion.LookRotation(Vector3.back));
+            var enemy = await _resourceLoadService.InstantiateAssetAsync(enemyKey, parent, pose);
+            return enemy == null ? null : new Enemy(enemy);
         }
     }
 }

@@ -24,8 +24,7 @@ namespace GameLogic.StateEnemy
 		{
 			foreach(var enemy in _enemySquadsProvider.EnemySquads[0].Enemies)
 			{
-				var rb = enemy.Rigidbody;
-				rb.velocity = Vector3.back * _velocity;
+				enemy.Agent.Move(Vector3.back * (_velocity * Time.fixedDeltaTime));
 			}
 		}
 

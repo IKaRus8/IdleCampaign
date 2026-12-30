@@ -20,8 +20,7 @@ namespace GameLogic.StateEnemy
 		{
 			foreach (var enemy in _enemySquadsProvider.EnemySquads[0].Enemies)
 			{
-				var rb = enemy.Rigidbody;
-				rb.velocity = Vector3.zero;
+				enemy.Agent.ResetPath();
 			}
 		}
 		public override void RunState()

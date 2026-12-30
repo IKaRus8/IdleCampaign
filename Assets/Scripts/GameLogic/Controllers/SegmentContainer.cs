@@ -28,9 +28,7 @@ namespace GameLogic.Controllers
         {
             var currentSegment = _roads.FirstOrDefault(r => r.IsActive);
 
-            _roads.ToObservable().Subscribe();
-
-            if (currentSegment != null && currentSegment != ActiveRoadRx.Value)
+            if (currentSegment != null && !ReferenceEquals(currentSegment, ActiveRoadRx.Value))
             {
                 ReplaceSegment();
 
@@ -45,11 +43,12 @@ namespace GameLogic.Controllers
             if (_edgeSegment != null)
             {
                 var wayPoint = _edgeSegment.WayPoint + _roads.Count * SegmentLength;
-                EdgeSegmentPos.Value = wayPoint;
                 _edgeSegment.SetPosition(new Vector3(0, 0, wayPoint));
+                _navMeshSurface.BuildNavMesh();
 
-				_navMeshSurface.BuildNavMesh();
-			}
+                // Subscribers can spawn an agent immediately on the moved segment.
+                EdgeSegmentPos.Value = wayPoint;
+            }
         }
     }
 }

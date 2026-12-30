@@ -171,14 +171,16 @@ namespace UI.Services
             return asset;
         }
 
-        public async UniTask<GameObject> InstantiateAssetAsync(string key, Transform parent)
+        public async UniTask<GameObject> InstantiateAssetAsync(string key, Transform parent, Pose? worldPose = null)
         {
             if (!AssetExists(key))
             {
                 Debug.LogError($"asset {key} is null");
                 return null;
             }
-            var handle = Addressables.InstantiateAsync(key, parent);
+            var handle = worldPose is Pose pose
+                ? Addressables.InstantiateAsync(key, pose.position, pose.rotation, parent)
+                : Addressables.InstantiateAsync(key, parent);
 
             await handle.ToUniTask();
 

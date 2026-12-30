@@ -144,7 +144,7 @@ namespace GameLogic.StateEnemy
 		}
 		private void EnterChaseState(IEnemy enemy)
 		{
-			enemy.Rigidbody.velocity = Vector3.zero;
+			enemy.Agent.isStopped = false;
 		}
 	}
 }

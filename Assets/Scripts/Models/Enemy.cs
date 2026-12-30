@@ -40,11 +40,10 @@ namespace Models
         public float Damage { get; }
 		public GameState EnemyState { get; set; }
 
-		public Enemy(GameObject enemyObject,Vector3 Position)
+		public Enemy(GameObject enemyObject)
         {
             EnemyObject = enemyObject;
             EnemyState = GameState.Idle;
-			EnemyObject.transform.localPosition = Position;
             IsDead = false;
             Agent = EnemyObject.GetComponent<NavMeshAgent>();
 			Rigidbody = EnemyObject.GetComponent<Rigidbody>();

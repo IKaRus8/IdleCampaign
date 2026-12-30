@@ -24,8 +24,7 @@ namespace GameLogic.StateEnemy
 		}
 		public override void RunState(IEnemy enemy)
 		{
-			var rb = enemy.Rigidbody;
-			rb.velocity = Vector3.back * _velocity;
+			enemy.Agent.Move(Vector3.back * (_velocity * Time.fixedDeltaTime));
 		}
 		public override void ExitState()
 		{
