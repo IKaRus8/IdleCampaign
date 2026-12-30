@@ -2,10 +2,10 @@
 
 ## Состояние
 
-Статус: в работе
-Сейчас: P5
-Далее: сохранить принятую версию и проверить PR в dev.
-Ревизия: codex/ic-04-android-input, HEAD 82f1ca2, R1 меняет ProjectSettings.asset, RoadScene.unity, MainMenuController.cs, TabbedMenuController.cs и RoadRunTests.cs. Дополнительно карточка IC-04, work/README.md и новый work/PLAN.md.
+Статус: готово
+Сейчас: —
+Далее: ожидать отдельного поручения владельца на слияние PR №10.
+Ревизия: codex/ic-04-android-input, база dev 82f1ca2, проверенный коммит 906b051, далее только запись ревью в плане. R1 меняет ProjectSettings.asset, RoadScene.unity, MainMenuController.cs, TabbedMenuController.cs и RoadRunTests.cs. Дополнительно карточка IC-04, work/README.md и новый work/PLAN.md.
 
 ## Задача
 
@@ -29,7 +29,7 @@ Unity 6000.7.1f1 (d6f3d73be958) в рабочей копии и HEAD. Оркес
 - [x] P2 | Developer после P1 меняет ввод и добавляет регрессию, оркестратор проверяет сборку | Одна система, привязка после пересоздания, результаты PlayMode и Android | R1 4/4, APK и каталог собраны, приёмка ввода в P4.
 - [x] P3 | Независимый code_reviewer после статической проверки P2 проверяет состав и поведение | Замечания проверены на версии поставки | Проверены 5/5 SHA-256 R1, замечаний нет.
 - [x] P4 | QA после P3 принимает сценарии | Подтверждены критерии карточки на проверенной версии | 3/3 на R1, QA и независимая визуальная проверка, см. P4.
-- [ ] P5 | Оркестратор после приёмки проверяет состав, коммитит и публикует PR | Подтверждены head, база, статусы и GitHub Codex review | —
+- [x] P5 | Оркестратор после приёмки проверяет состав, коммитит и публикует PR | Подтверждены head, база, статусы и GitHub Codex review | PR №10 готов, GitHub Codex завершил ревью без замечаний.
 
 ## Решения
 
@@ -63,6 +63,8 @@ P4. Отдельно запущен ux_ui_designer, gpt-6.2-sol high, fork_turns
 
 P4. Строка системного журнала об ANR при холодном старте относится к Google Play Services. Данные am_anr и am_crash не содержат IdleCampaign. В карточке отмечены три критерия, статус Review. Сверены IC-01–03, IC-06, IC-45, IC-47 и IC-59.
 
+P5. [PR №10](https://github.com/IKaRus8/IdleCampaign/pull/10) открыт из codex/ic-04-android-input в dev. При проверке head 906b051af6384dbe84a9d826b4fba979a1716178, база 82f1ca2eeb5e041e1576c2aa12858b8bff94819a, восемь путей, конфликтов нет. [GitHub Codex review](https://github.com/IKaRus8/IdleCampaign/pull/10#issuecomment-8230193437) завершено на 906b051 без замечаний. В обсуждениях строк, статусах коммита и GitHub Actions записей нет. После ревью добавлена только эта запись о доставке в work/PLAN.md, состав R1 и сценарии не изменились. Результаты ревью и QA применимы.
+
 ## Передача
 
-Оркестратор ведёт план и Git. После приёмки подготовить PR в dev, оставить IC-04 в Review до разрешённого слияния.
+[PR №10](https://github.com/IKaRus8/IdleCampaign/pull/10) готов к решению владельца. IC-04 остаётся в Review, план активен до отдельного разрешения на merge. Оркестратор проверяет итоговый head после записи плана. Локальные APK, отчёты и кадры хранятся в %LOCALAPPDATA%/Temp/Idle-IC04-82f1ca2, сводка QA в android/acceptance-summary.md. Эмулятор выключен.
