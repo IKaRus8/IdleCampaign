@@ -1,0 +1,17 @@
+project_name: "IdleCampaign"
+default_status: "ToDo"
+statuses: ["Backlog", "ToDo", "In Progress", "Review", "Done"]
+labels: []
+types: ["Bug", "Feature", "Content", "Chore", "Design"]
+priorities: ["P0", "P1", "P2", "P3"]
+date_format: yyyy-mm-dd
+max_column_width: 30
+auto_open_browser: true
+default_port: 6420
+remote_operations: false
+auto_commit: false
+bypass_git_hooks: false
+check_active_branches: true
+active_branch_days: 30
+zero_padded_ids: 2
+task_prefix: "IC"
