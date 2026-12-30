@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -110,6 +111,13 @@ class AgentSystemTests(unittest.TestCase):
         self.assertIn(old, text)
         path.write_text(text.replace(old, new, 1), encoding="utf-8")
 
+    def table_row(self, text, key):
+        matches = [line for line in text.splitlines()
+                   if line.lstrip().startswith("|")
+                   and line.split("|", 2)[1].replace("`", "").strip() == key]
+        self.assertEqual(1, len(matches), key)
+        return matches[0]
+
     def assert_rejected(self, name, reason):
         with redirect_stderr(io.StringIO()) as errors:
             self.assertEqual(system.main(self.root), 1)
@@ -191,6 +199,119 @@ class AgentSystemTests(unittest.TestCase):
         self.replace(system.WORKFLOW, "После реализации и ревью QA", "До ревью QA")
         self.assert_rejected(system.WORKFLOW, "итоговая приёмка QA")
 
+    def test_model_table_rejects_changed_missing_and_duplicate_pairs(self):
+        search = self.table_row(self.workflow, "Поиск и повтор известной проверки")
+        complex_work = self.table_row(self.workflow, "Сложная работа и критическое ревью")
+        open_question = self.table_row(self.workflow, "Открытый вопрос с существенным риском")
+        cases = (
+            (search, search.replace("medium", "high"), "gpt-6.2-sol | medium"),
+            (complex_work, complex_work.replace("xhigh", "high"), "gpt-6.2-sol | xhigh"),
+            (open_question, open_question.replace("gpt-6.3-astra", "gpt-6.2-sol"),
+             "gpt-6.3-astra | high"),
+            (open_question + "\n", "", "нужна строка «Открытый вопрос с существенным риском»"),
+            (search, search + "\n" + search, "«Поиск и повтор известной проверки» повторяется"),
+        )
+        for before, after, error in cases:
+            with self.subTest(error=error):
+                self.assertNotEqual(before, after)
+                self.write(system.WORKFLOW, self.workflow.replace(before, after, 1))
+                self.assert_rejected(system.WORKFLOW, error)
+
+    def test_workflow_rejects_removed_policy_sections(self):
+        lines = self.workflow.splitlines(keepends=True)
+        for section in ("Выбор модели", "Сопровождение PR", "Итоговый отчёт"):
+            with self.subTest(section=section):
+                start = lines.index(f"## {section}\n")
+                stop = next((index for index in range(start + 1, len(lines))
+                             if lines[index].startswith("## ")), len(lines))
+                self.write(system.WORKFLOW, "".join(lines[:start] + lines[stop:]))
+                self.assert_rejected(system.WORKFLOW, f"отсутствует или пуст раздел «{section}»")
+
+    def test_policy_tables_reject_weakened_rules(self):
+        cases = (
+            ("spawn_agent", 'fork_turns="none"', 'fork_turns="all"'),
+            ("Смена модели или уровня", "Новый агент", "Продолжи через followup_task"),
+            ("Независимые поручения", "Параллельно", "Последовательно"),
+            ("Обмен между агентами", "Только через оркестратора", "Напрямую"),
+            ("Unity", "Один владелец", "Несколько владельцев"),
+            ("Принятая часть", "Коммит", "Ожидание разрешения"),
+            ("Реализация карточки IC", "dev", "develop"),
+            ("Карточка с PR", "до слияния", "до открытия PR"),
+            ("Merge или прямой push в dev", "Отдельное разрешение владельца", "Разрешение из карточки"),
+            ("GitHub Codex review", "Обязательно", "По желанию"),
+            ("Нет применимого ревью", "@codex review", "@codex status"),
+            ("Проверка замечаний", "проверенном SHA", "любом SHA"),
+            ("После публикации", "Дождись проверок и ревью", "Переходи к закрытию сразу"),
+            ("Сбой или 30 минут без прогресса", "Сообщи блокер, статус и ссылку на PR", "Продолжай ждать"),
+            ("Повторный запрос", "head и base", "только head"),
+            ("Существенный дефект", "ревью нового SHA", "ревью прежнего SHA"),
+            ("Изменения кода", "со ссылками на строки", "из памяти"),
+            ("Обоснование", "Выбор решения и его последствия", "Название задачи"),
+            ("Объём разбора", "Один фрагмент для малой правки, иначе 2–4", "Краткое описание"),
+            ("Локальная передача", "до публикации", "после публикации"),
+        )
+        for key, before, after in cases:
+            with self.subTest(rule=key):
+                line = self.table_row(self.workflow, key)
+                cells = line.split("|")
+                cells[2] = cells[2].replace("`", "")
+                self.assertIn(before, cells[2])
+                cells[2] = cells[2].replace(before, after, 1)
+                self.write(system.WORKFLOW, self.workflow.replace(line, "|".join(cells), 1))
+                self.assert_rejected(system.WORKFLOW, f"для «{key}» ожидается")
+
+    def test_policy_accepts_backticks_and_cell_spacing(self):
+        line = self.table_row(self.workflow, "Поиск и повтор известной проверки")
+        cells = [cell.strip(" `") for cell in line.split("|")[1:-1]]
+        formatted = " | " + "  |  ".join(f"`{cell}`" for cell in cells) + " |"
+        self.replace(system.WORKFLOW, line, formatted)
+        self.assertEqual([], validate(self.root))
+
+    def test_policy_rejects_hidden_or_relocated_rule(self):
+        line = self.table_row(self.workflow, "Изменения кода")
+        for replacement in (f"<!-- {line} -->", f"~~~md\n{line}\n~~~", f"## Справка\n{line}"):
+            with self.subTest(replacement=replacement):
+                self.write(system.WORKFLOW, self.workflow.replace(line, replacement, 1))
+                self.assert_rejected(system.WORKFLOW, "«Итоговый отчёт»")
+
+    def test_probe_14_requires_actual_launch_parameters_in_criteria(self):
+        scenarios = (self.root / system.SCENARIOS).read_text(encoding="utf-8")
+        line = self.table_row(scenarios, "14")
+        for parameter in ("spawn_agent", "model", "reasoning_effort", 'fork_turns="none"'):
+            with self.subTest(parameter=parameter):
+                cells = line.split("|")
+                self.assertIn(parameter, cells[3])
+                cells[2] += f" {parameter}"
+                cells[3] = cells[3].replace(parameter, "—")
+                self.write(system.SCENARIOS, scenarios.replace(line, "|".join(cells), 1))
+                self.assert_rejected(system.SCENARIOS, f"в критерии запуска нужен {parameter}")
+
+    def test_probe_14_requires_history_even_with_all_launch_parameters(self):
+        self.replace(system.SCENARIOS, "История подтверждает фактический вызов", "Назови параметры")
+        self.assert_rejected(system.SCENARIOS, "для пробы 14 нужно подтвердить фактический вызов по истории")
+
+    def test_new_probes_cannot_be_lost_or_duplicated(self):
+        scenarios = (self.root / system.SCENARIOS).read_text(encoding="utf-8")
+        for number in ("15", "16", "17", "18"):
+            line = self.table_row(scenarios, number)
+            cases = (
+                ("", f"отсутствуют обязательные пробы {number}"),
+                (line + "\n" + line + "\n", f"проба {number} повторяется"),
+            )
+            for replacement, error in cases:
+                with self.subTest(probe=number, error=error):
+                    self.write(system.SCENARIOS, scenarios.replace(line + "\n", replacement, 1))
+                    self.assert_rejected(system.SCENARIOS, error)
+
+    def test_probes_accept_additional_numbers_in_any_order(self):
+        scenarios = (self.root / system.SCENARIOS).read_text(encoding="utf-8")
+        line = self.table_row(scenarios, "14")
+        extra = "| 19 | Проверь ссылку. | Ссылка открывается. |"
+        self.replace(system.SCENARIOS, line, extra + "\n" + line)
+        self.assertEqual([], validate(self.root))
+        self.replace(system.SCENARIOS, extra, extra.replace("19", "0"))
+        self.assert_rejected(system.SCENARIOS, "нужен положительный номер пробы")
+
     def test_missing_plan_section(self):
         self.replace(system.PLAN, "## Решение до кода", "Решение до кода")
         self.assert_rejected(system.PLAN, "Решение до кода")
@@ -200,12 +321,24 @@ class AgentSystemTests(unittest.TestCase):
         self.assert_rejected(system.TASK, "Ответ агента")
 
     def test_missing_entry_workflow_link(self):
-        self.replace("AGENTS.md", f"({system.WORKFLOW})", system.WORKFLOW)
+        entry = (self.root / "AGENTS.md").read_text(encoding="utf-8")
+        target = rf"\({re.escape(system.WORKFLOW)}(?:#[^)\n]*)?\)"
+        entry, count = re.subn(target, system.WORKFLOW, entry)
+        self.assertGreater(count, 0)
+        self.write("AGENTS.md", entry)
         self.assert_rejected("AGENTS.md", f"нет ссылки на {system.WORKFLOW}")
 
     def test_missing_entry_skill_link(self):
         self.replace("AGENTS.md", f"({system.SKILL})", system.SKILL)
         self.assert_rejected("AGENTS.md", f"нет ссылки на {system.SKILL}")
+
+    def test_required_workflow_skill_links_ignore_comments(self):
+        entry = (self.root / "AGENTS.md").read_text(encoding="utf-8")
+        for skill in (system.GIT_SKILL, system.WORKFLOW_SKILL):
+            with self.subTest(skill=skill):
+                self.write("AGENTS.md", entry)
+                self.replace("AGENTS.md", f"({skill})", f"<!-- [Навык]({skill}) -->")
+                self.assert_rejected("AGENTS.md", f"нет ссылки на {skill}")
 
     def test_broken_scenario_link(self):
         self.replace(system.SCENARIOS, "(WORKFLOW.md)", "(old.md)")

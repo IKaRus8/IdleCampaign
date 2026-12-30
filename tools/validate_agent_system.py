@@ -14,6 +14,8 @@ from validate_plan import (
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ".agents/skills/project-engineering/SKILL.md"
+GIT_SKILL = ".agents/skills/idle-git/SKILL.md"
+WORKFLOW_SKILL = ".agents/skills/idle-workflow/SKILL.md"
 WORKFLOW = ".codex/agent-system/WORKFLOW.md"
 SCENARIOS = ".codex/agent-system/scenarios.md"
 PROJECT = ".codex/agent-system/PROJECT.md"
@@ -32,12 +34,15 @@ HEADINGS = {
     PROJECT_TEMPLATE: (),
     REVIEW_METHOD: (),
     SKILL: ("Карта проекта", "Проверка агентской системы"),
-    WORKFLOW: ("Маршруты", "Подготовка", "Исполнение", "Приёмка", "Git и доставка"),
+    GIT_SKILL: (),
+    WORKFLOW_SKILL: (),
+    WORKFLOW: ("Маршруты", "Подготовка", "Исполнение", "Выбор модели", "Приёмка",
+               "Git и доставка", "Сопровождение PR", "Итоговый отчёт"),
     SCENARIOS: ("Запросы и критерии",),
     TASK: ("Ответ агента",),
 }
 REQUIRED_LINKS = {
-    "AGENTS.md": (WORKFLOW, PROJECT, SKILL, "work/README.md"),
+    "AGENTS.md": (WORKFLOW, PROJECT, SKILL, GIT_SKILL, WORKFLOW_SKILL, "work/README.md"),
     WORKFLOW: (PLAN, TASK, SCENARIOS),
     REVIEW_SKILL: (REVIEW_METHOD,),
 }
@@ -51,11 +56,53 @@ ROUTES = {
     "Обновить документацию": "technical_writer",
     "Провести отдельный аудит": "code_reviewer, только чтение",
 }
+MODEL_PAIRS = {
+    "Главный чат": ("gpt-6.3-astra", "high"),
+    "Поиск и повтор известной проверки": ("gpt-6.2-sol", "medium"),
+    "Штатная работа": ("gpt-6.2-sol", "high"),
+    "Сложная работа и критическое ревью": ("gpt-6.2-sol", "xhigh"),
+    "Открытый вопрос с существенным риском": ("gpt-6.3-astra", "high"),
+}
+WORKFLOW_RULES = {
+    "Исполнение": {
+        "spawn_agent": ('Явно передай model, reasoning_effort и fork_turns="none"',),
+        "Смена модели или уровня": ("Новый агент",),
+        "Независимые поручения": ("Параллельно при свободных слотах и раздельной записи",),
+        "Обмен между агентами": ("Только через оркестратора",),
+        "Unity": ("Один владелец проверки на рабочую копию",),
+    },
+    "Git и доставка": {
+        "Принятая часть": ("Коммит в ветке задачи",),
+        "Реализация карточки IC": ("Push ветки и PR в dev",),
+        "Карточка с PR": ("Review до слияния",),
+        "Merge или прямой push в dev": ("Отдельное разрешение владельца",),
+    },
+    "Сопровождение PR": {
+        "GitHub Codex review": ("Обязательно для PR",),
+        "Нет применимого ревью": ("Запроси @codex review",),
+        "Проверка замечаний": ("Сводка и комментарии к строкам на проверенном SHA",),
+        "После публикации": ("Дождись проверок и ревью",),
+        "Сбой или 30 минут без прогресса": ("Сообщи блокер, статус и ссылку на PR",),
+        "Повторный запрос": ("Сравни head и base, укажи основание",),
+        "Существенный дефект": ("Исправление, повтор проверок и ревью нового SHA",),
+    },
+    "Итоговый отчёт": {
+        "Изменения кода": ("Реальные фрагменты или diff со ссылками на строки",),
+        "Обоснование": ("Выбор решения и его последствия",),
+        "Объём разбора": ("Один фрагмент для малой правки, иначе 2–4",),
+        "Локальная передача": ("Покажи код и до публикации",),
+    },
+}
+REQUIRED_PROBES = {str(number) for number in range(1, 19)}
+PROBE_LAUNCH_TERMS = ("spawn_agent", "model", "reasoning_effort", 'fork_turns="none"')
+
 ROLE = re.compile(r"\b[a-zA-Z_]\w*\b")
 SKILL_NAME = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 SKILL_LINK = re.compile(r"[\w./\\:%-]*SKILL\.md(?:\.[\w.-]+|[\w/\\%#-]\S*)?")
 TABLE_ROW = re.compile(r" {0,3}\|([^|\t]+)\|([^|\t]+)\| *")
 TABLE_DIVIDER = re.compile(r":?-{3,}:?")
+POLICY_ROW = re.compile(r" {0,3}\|(.+)\| *")
+INLINE_CODE = re.compile(r"`([^`]+)`")
 SKILL_FIELDS = {"name", "description"}
 BARE_INDICATORS = tuple("'[]{},&*!>|#%@`")
 BARE_NON_TEXT = re.compile(
@@ -162,7 +209,7 @@ def check_profiles(root, skills, errors):
 
 
 def skill_paths(root, errors):
-    paths = {SKILL, *ROLE_SKILLS.values()}
+    paths = {SKILL, GIT_SKILL, WORKFLOW_SKILL, *ROLE_SKILLS.values()}
     try:
         folder = project_path(root, ".agents/skills")
         for child in folder.iterdir():
@@ -199,6 +246,76 @@ def check_routes(lines, profiles, errors):
             errors.append(f"{WORKFLOW}: нужен один маршрут «{marker}» → {expected}")
 
 
+def table_rows(path, title, lines, columns, errors):
+    location = f"{path}: «{title}»"
+    table = [(index, line) for index, line in enumerate(lines)
+             if line.lstrip().startswith("|")]
+    if len(table) < 2 or table[-1][0] - table[0][0] + 1 != len(table):
+        errors.append(f"{location}: нужна одна таблица с заголовком {' | '.join(columns)}")
+        return None
+
+    rows = []
+    for _, line in table:
+        match = POLICY_ROW.fullmatch(line)
+        if not match:
+            errors.append(f"{location}: неверный формат строки таблицы")
+            return None
+        cells = tuple(" ".join(INLINE_CODE.sub(r"\1", cell).split())
+                      for cell in match[1].split("|"))
+        if len(cells) != len(columns) or not all(cells):
+            errors.append(f"{location}: нужно {len(columns)} непустых столбца")
+            return None
+        rows.append(cells)
+    header, divider, *data = rows
+    if header != columns or not all(TABLE_DIVIDER.fullmatch(cell) for cell in divider):
+        errors.append(f"{location}: нужен заголовок {' | '.join(columns)} и разделитель")
+        return None
+    return data
+
+
+def check_rule_table(title, sections, columns, expected, errors):
+    rows = table_rows(WORKFLOW, title, sections.get(title, []), columns, errors)
+    if rows is None:
+        return
+    location = f"{WORKFLOW}: «{title}»"
+    seen = set()
+    for key, *values in rows:
+        if key in seen:
+            errors.append(f"{location}: строка «{key}» повторяется")
+        elif key not in expected:
+            errors.append(f"{location}: неизвестное правило «{key}»")
+        elif tuple(values) != expected[key]:
+            errors.append(f"{location}: для «{key}» ожидается {' | '.join(expected[key])}")
+        seen.add(key)
+    for key in expected:
+        if key not in seen:
+            errors.append(f"{location}: нужна строка «{key}»")
+
+
+def check_scenarios(lines, errors):
+    title = "Запросы и критерии"
+    rows = table_rows(SCENARIOS, title, lines, ("№", "Запрос", "Что проверить"), errors)
+    if rows is None:
+        return
+    location = f"{SCENARIOS}: «{title}»"
+    seen = set()
+    for number, _, evidence in rows:
+        if not re.fullmatch(r"[1-9][0-9]*", number):
+            errors.append(f"{location}: нужен положительный номер пробы вместо «{number}»")
+        elif number in seen:
+            errors.append(f"{location}: проба {number} повторяется")
+        seen.add(number)
+        if number == "14":
+            if "История подтверждает фактический вызов" not in evidence:
+                errors.append(f"{location}: для пробы 14 нужно подтвердить фактический вызов по истории")
+            for term in PROBE_LAUNCH_TERMS:
+                if not re.search(rf"(?<!\w){re.escape(term)}(?!\w)", evidence):
+                    errors.append(f"{location}: для пробы 14 в критерии запуска нужен {term}")
+    missing = REQUIRED_PROBES - seen
+    if missing:
+        errors.append(f"{location}: отсутствуют обязательные пробы {', '.join(sorted(missing, key=int))}")
+
+
 def check_document(root, path, text, profiles, errors):
     lines = list(markdown_lines(text))
     if (path in HEADINGS or path in ROLE_SKILLS.values()) and not any(
@@ -219,6 +336,12 @@ def check_document(root, path, text, profiles, errors):
         acceptance = "\n".join(sections.get("Приёмка", []))
         if not re.search(r"отдельного ревьюера.*После реализации и ревью QA", acceptance, re.S):
             errors.append(f"{path}: итоговая приёмка QA должна следовать за независимым ревью")
+        check_rule_table("Выбор модели", sections, ("Работа", "model", "reasoning_effort"),
+                         MODEL_PAIRS, errors)
+        for title, rules in WORKFLOW_RULES.items():
+            check_rule_table(title, sections, ("Условие", "Действие"), rules, errors)
+    elif path == SCENARIOS:
+        check_scenarios(sections.get("Запросы и критерии", []), errors)
     check_links(path, text, lambda dest: project_path(root, dest).is_file(), errors,
                 required=REQUIRED_LINKS.get(path, ()))
 
