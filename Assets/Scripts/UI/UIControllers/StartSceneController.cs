@@ -1,14 +1,14 @@
-using System.Collections;
-using System.Collections.Generic;
 using UI.Interfaces;
 using UnityEngine;
 using Zenject;
 
 public class StartSceneController : MonoBehaviour
 {
-    [Inject]
-    private async void Construct(ISceneLoadService sceneLoadService)
+    [Inject] private ISceneLoadService _sceneLoadService;
+
+    private void Start()
     {
-        sceneLoadService.LoadMenuScene();
+        // SceneKernel registers the boot context before this Start runs.
+        _sceneLoadService.LoadMenuScene();
     }
 }
