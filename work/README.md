@@ -2,7 +2,7 @@
 
 ## Текущая работа
 
-- [WF-02 · Агентская система IdleCampaign](PLAN.md)
+- [IC-03 · Запуск Android и переход на dev](PLAN.md)
 
 ## План конкретной задачи
 
@@ -50,3 +50,4 @@
 - [DEL-01 · Публикация локальных изменений](archive/DEL-01.md) — доставлено в develop.
 - [DOC-05 · Аудит плагинов и очередь рефакторинга](archive/DOC-05.md) — в develop.
 - [IC-50–IC-54 · Удаление ненужных плагинов](archive/IC-50-IC-54.md) — в develop.
+- [WF-02 · Агентская система IdleCampaign](archive/WF-02.md) — в develop.

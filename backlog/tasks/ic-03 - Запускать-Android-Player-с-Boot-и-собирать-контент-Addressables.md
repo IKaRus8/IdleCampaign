@@ -1,10 +1,10 @@
 ---
 id: IC-03
 title: Запускать Android Player с Boot и собирать контент Addressables
-status: ToDo
+status: Review
 assignee: []
 created_date: '2026-12-30T08:47:00Z'
-updated_date: '2026-12-30T08:48:00Z'
+updated_date: '2026-12-30T14:00:00Z'
 labels: []
 dependencies:
   - IC-02
@@ -25,6 +25,6 @@ ordinal: 3000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Без прежнего кэша и при отключённой автосборке в Preferences создаются свежие каталог и пакеты для Android. Доступны `StartMenuScene`, `RoadScene`, `DogPBR` и `DogPolyart`.
-- [ ] #2 При холодном запуске после чистой установки открывается меню через `Boot`. В журнале Player нет ошибок загрузки каталога или сцены.
+- [x] #1 Без прежнего кэша и при отключённой автосборке в Preferences создаются свежие каталог и пакеты для Android. Доступны `StartMenuScene`, `RoadScene`, `DogPBR` и `DogPolyart`.
+- [x] #2 При холодном запуске после чистой установки открывается меню через `Boot`. В журнале Player нет ошибок загрузки каталога или сцены.
 <!-- AC:END -->
