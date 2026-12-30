@@ -44,6 +44,15 @@ namespace IdleCampaign.Tests.PlayMode
             }
         }
 
+        private sealed class RecordingSceneLoadService : ISceneLoadService
+        {
+            public int LevelLoads { get; private set; }
+
+            public void LoadLevelScene() => LevelLoads++;
+
+            public void LoadMenuScene() => Assert.Fail("The menu must request RoadScene.");
+        }
+
         private IUnit _player;
         private IUnitOptions _options;
         private ISegmentContainer _road;
@@ -128,14 +137,102 @@ namespace IdleCampaign.Tests.PlayMode
             Debug.Log($"Enemy HP {enemy.CurrentHealth}, rolls {rolls.Count}, resumed at {_options.SquadRigidbody.linearVelocity.z}");
         }
 
-        private IEnumerator StartMarch(EncounterRolls rolls = null)
+        [UnityTest]
+        public IEnumerator MenuButtonsRebindAfterDocumentRecreation()
+        {
+            yield return OpenMenu();
+            var document = Object.FindAnyObjectByType<UIDocument>();
+            var owner = document.gameObject;
+            var controller = owner.GetComponent<MainMenuController>();
+            var sceneLoads = new RecordingSceneLoadService();
+            var container = new DiContainer();
+            container.Bind<ISceneLoadService>().FromInstance(sceneLoads);
+            container.Inject(controller);
+
+            var root = document.rootVisualElement;
+            yield return WaitFor(() => Visible(root.Q("PlayButton")), "initial menu layout");
+
+            var oldStore = root.Q<Button>("StoreTab");
+            var oldPlay = root.Q<Button>("PlayButton");
+            document.enabled = false;
+            yield return null;
+            Assert.That(controller.isActiveAndEnabled, Is.True);
+            document.enabled = true;
+            root = document.rootVisualElement;
+            yield return CheckRecreatedMenu(root, oldStore, oldPlay, sceneLoads, expectedLoads: 1);
+
+            oldStore = root.Q<Button>("StoreTab");
+            oldPlay = root.Q<Button>("PlayButton");
+            var panelSettings = document.panelSettings;
+            var visualTreeAsset = document.visualTreeAsset;
+            Object.Destroy(document);
+            yield return WaitFor(() => document == null, "old UIDocument to be destroyed");
+            Assert.That(controller.isActiveAndEnabled, Is.True);
+
+            var replacement = owner.AddComponent<UIDocument>();
+            replacement.panelSettings = panelSettings;
+            replacement.visualTreeAsset = visualTreeAsset;
+            yield return CheckRecreatedMenu(replacement.rootVisualElement, oldStore, oldPlay, sceneLoads, expectedLoads: 2);
+        }
+
+        private static IEnumerator CheckRecreatedMenu(VisualElement root, Button oldStore, Button oldPlay,
+            RecordingSceneLoadService sceneLoads, int expectedLoads)
+        {
+            yield return WaitFor(() => Visible(root?.Q("PlayButton")), "recreated menu layout");
+            Assert.That(root.Q("StoreTab"), Is.Not.SameAs(oldStore));
+            Assert.That(root.Q("PlayButton"), Is.Not.SameAs(oldPlay));
+            Assert.That(oldStore.panel, Is.Null);
+            Assert.That(oldPlay.panel, Is.Null);
+
+            SendClickToOldButton(root, oldStore);
+            SendClickToOldButton(root, oldPlay);
+            Assert.That(oldStore.ClassListContains("currentlySelectedTab"), Is.False);
+            Assert.That(sceneLoads.LevelLoads, Is.EqualTo(expectedLoads - 1));
+
+            AssertTab(root, "Home");
+            foreach (string tab in new[] { "Store", "Squad", "Home" })
+            {
+                yield return Click(root, tab + "Tab");
+                AssertTab(root, tab);
+            }
+            Assert.That(sceneLoads.LevelLoads, Is.EqualTo(expectedLoads - 1));
+            yield return Click(root, "PlayButton");
+            Assert.That(sceneLoads.LevelLoads, Is.EqualTo(expectedLoads));
+        }
+
+        private static void SendClickToOldButton(VisualElement root, Button oldButton)
+        {
+            // Reattach the old button briefly so the panel can dispatch to any leftover callbacks.
+            root.Add(oldButton);
+            bool dispatched = false;
+            EventCallback<ClickEvent> observeClick = _ => dispatched = true;
+            oldButton.RegisterCallback(observeClick);
+            try
+            {
+                using var click = ClickEvent.GetPooled();
+                click.target = oldButton;
+                oldButton.SendEvent(click);
+                Assert.That(dispatched, Is.True, oldButton.name);
+            }
+            finally
+            {
+                oldButton.UnregisterCallback(observeClick);
+                oldButton.RemoveFromHierarchy();
+            }
+        }
+
+        private IEnumerator OpenMenu()
         {
             Assert.That(ProjectContext.HasInstance, Is.False, "Expected a fresh Boot");
             _hadDispatcher = MainThreadDispatcher.IsInitialized;
             _started = true;
             SceneManager.LoadSceneAsync("Boot", LoadSceneMode.Single);
             yield return WaitFor(() => SceneManager.GetActiveScene().name == "StartMenuScene", "Boot to open menu");
+        }
 
+        private IEnumerator StartMarch(EncounterRolls rolls = null)
+        {
+            yield return OpenMenu();
             var root = Object.FindAnyObjectByType<UIDocument>().rootVisualElement;
             yield return WaitFor(() => Visible(root.Q("PlayButton")), "menu layout");
             AssertTab(root, "Home");

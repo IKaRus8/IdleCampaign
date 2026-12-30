@@ -1,16 +1,16 @@
-using System;
 using UI.Interfaces;
 using UI.UIController;
 using UnityEngine;
-using UnityEngine.AddressableAssets;
 using UnityEngine.UIElements;
 using Zenject;
 
 public class MainMenuController : MonoBehaviour
 {
+    private UIDocument _document;
+    private VisualElement _boundRoot;
+    private Button _playButton;
     private TabbedMenuController _tabbedMenuController;
     private ISceneLoadService _sceneLoadService;
-
 
     [Inject]
     void Construct(ISceneLoadService sceneLoadService)
@@ -18,34 +18,47 @@ public class MainMenuController : MonoBehaviour
         _sceneLoadService = sceneLoadService;
     }
 
-    private void Awake()
-    {
-        UIDocument menu = GetComponent<UIDocument>();
-        VisualElement root = menu.rootVisualElement;
-        _tabbedMenuController = new(root);
+    private void OnEnable() => RebindDocument();
 
-        InitElementsHome(root);
+    // A UIDocument can recreate its tree while this controller stays enabled.
+    private void Update() => RebindDocument();
+
+    private void OnDisable() => UnbindDocument();
+
+    private void RebindDocument()
+    {
+        if (_document == null)
+            _document = GetComponent<UIDocument>();
+
+        VisualElement root = _document != null && _document.isActiveAndEnabled
+            ? _document.rootVisualElement
+            : null;
+        if (root == _boundRoot)
+            return;
+
+        UnbindDocument();
+        if (root == null)
+            return;
+
+        _boundRoot = root;
+        _tabbedMenuController = new(root);
+        _playButton = root.Q<Button>("PlayButton");
+        if (_playButton != null)
+            _playButton.RegisterCallback<ClickEvent>(OnPlayButtonClick);
+        else
+            Debug.Log("PlayButton null!");
     }
 
-    private void InitElementsHome(VisualElement root)
+    private void UnbindDocument()
     {
-        try
-        {
-            Button play = root.Q<Button>("PlayButton");
-            play.RegisterCallback<ClickEvent>(OnPlayButtonClick);
-        }
-        catch(NullReferenceException)
-        {
-            Debug.Log("PlayButton null!");
-        }
+        _playButton?.UnregisterCallback<ClickEvent>(OnPlayButtonClick);
+        _tabbedMenuController?.UnregisterTabCallbacks();
+        _playButton = null;
+        _tabbedMenuController = null;
+        _boundRoot = null;
     }
 
     private void OnPlayButtonClick(ClickEvent evt)
-    {
-        LoadScene();
-    }
-
-    void LoadScene()
     {
         _sceneLoadService.LoadLevelScene();
     }
