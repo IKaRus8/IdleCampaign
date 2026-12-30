@@ -15,3 +15,4 @@
 - [DOC-02 · Аудит и задачи IdleCampaign](archive/DOC-02.md) — завершено локально.
 - [DOC-03 · Архитектура и план интеграции Core](archive/DOC-03.md) — завершено локально.
 - [DOC-04 · Бэклог IdleCampaign](archive/DOC-04.md) — завершено локально.
+- [DEL-01 · Публикация локальных изменений](archive/DEL-01.md) — доставлено в develop.
