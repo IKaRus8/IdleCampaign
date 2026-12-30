@@ -1,0 +1,25 @@
+{
+    "name": "IdleCampaign.Tests.PlayMode",
+    "references": [
+        "Data",
+        "GameInfoModels.Interfaces",
+        "GameLogic",
+        "GameLogic.Interfaces",
+        "Models",
+        "Models.Interfaces",
+        "UI",
+        "UI.Interfaces",
+        "UniRx",
+        "Zenject",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ]
+}

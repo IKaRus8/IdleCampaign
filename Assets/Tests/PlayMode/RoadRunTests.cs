@@ -1,0 +1,267 @@
+using System;
+using System.Collections;
+using System.Linq;
+using System.Reflection;
+using Data.Enums;
+using GameInfoModels.Interfaces;
+using GameLogic.Controllers;
+using GameLogic.Interfaces;
+using GameLogic.Services;
+using Models;
+using Models.Interfaces;
+using NUnit.Framework;
+using UI.Interfaces;
+using UniRx;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+using Zenject;
+using Object = UnityEngine.Object;
+
+namespace IdleCampaign.Tests.PlayMode
+{
+    public class RoadRunTests
+    {
+        private sealed class EncounterRolls : System.Random
+        {
+            private readonly bool _firstSucceeds;
+            public int Count { get; private set; }
+
+            public EncounterRolls(bool firstSucceeds)
+            {
+                _firstSucceeds = firstSucceeds;
+            }
+
+            public override int Next(int maxValue)
+            {
+                if (maxValue != 101)
+                    throw new InvalidOperationException($"Unexpected roll range [0, {maxValue})");
+
+                Count++;
+                // The current game includes 80 in a successful roll. Later segments stay clear.
+                return _firstSucceeds && Count == 1 ? 80 : 81;
+            }
+        }
+
+        private IUnit _player;
+        private IUnitOptions _options;
+        private ISegmentContainer _road;
+        private IEnemySquadsProvider _enemies;
+        private Transform _enemyParent;
+        private bool _started;
+        private bool _hadDispatcher;
+
+        [UnityTest]
+        public IEnumerator BootStartsMarchWithDefaultRandom()
+        {
+            yield return StartMarch();
+        }
+
+        [UnityTest]
+        public IEnumerator FailedRollMovesRoadWithoutSpawning()
+        {
+            var rolls = new EncounterRolls(firstSucceeds: false);
+            yield return StartMarch(rolls);
+
+            var scene = SceneManager.GetActiveScene();
+            for (int segment = 1; segment <= 2; segment++)
+            {
+                float previous = _road.EdgeSegmentPos.Value;
+                var previousWayPoints = Object.FindObjectsByType<RoadController>()
+                    .Where(road => road.gameObject.scene == scene && road.isActiveAndEnabled)
+                    .Select(road => (Road: road, WayPoint: road.WayPoint))
+                    .ToArray();
+                yield return WaitFor(() =>
+                {
+                    Assert.That(_enemies.EnemySquads, Is.Empty);
+                    Assert.That(_enemyParent.childCount, Is.Zero);
+                    return _road.EdgeSegmentPos.Value > previous;
+                }, $"segment {segment} to move without an enemy");
+
+                Assert.That(rolls.Count, Is.EqualTo(segment));
+                float edge = _road.EdgeSegmentPos.Value;
+                var movedSegments = previousWayPoints
+                    .Where(before => before.Road != null && before.Road.isActiveAndEnabled
+                        && before.Road.gameObject.scene == scene
+                        && before.Road.WayPoint > before.WayPoint && before.Road.WayPoint == edge)
+                    .ToArray();
+                Assert.That(movedSegments, Has.Length.EqualTo(1),
+                    $"Expected one existing road segment to move forward to edge {edge} on failed roll {segment}.");
+                Debug.Log($"Failed roll {segment}, road {movedSegments[0].WayPoint} -> {edge}, no enemies");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator SuccessfulRollKillsEnemyAndResumesMovement()
+        {
+            var rolls = new EncounterRolls(firstSucceeds: true);
+            yield return StartMarch(rolls);
+            yield return WaitFor(() => _enemies.EnemySquads.Count > 0, "enemy squad on the first segment");
+            Assert.That(rolls.Count, Is.EqualTo(1));
+            Assert.That(_road.EdgeSegmentPos.Value, Is.GreaterThan(0));
+            Assert.That(_enemies.EnemySquads, Has.Count.EqualTo(1));
+            var squad = _enemies.EnemySquads[0];
+            Assert.That(squad.Enemies, Has.Count.EqualTo(1));
+            Assert.That(squad.Enemies[0], Is.InstanceOf<Enemy>());
+            var enemy = (Enemy)squad.Enemies[0];
+            var model = enemy.EnemyObject;
+            Assert.That(model.name, Does.StartWith("DogPolyart"));
+            Assert.That(model.activeInHierarchy && model.transform.IsChildOf(_enemyParent));
+            Assert.That(enemy.Agent.isOnNavMesh);
+            float initial = enemy.CurrentHealth;
+            Assert.That(initial, Is.EqualTo(enemy.MaxHealth));
+
+            yield return WaitFor(() => enemy.CurrentHealth < initial, "first hit on DogPolyart");
+            Assert.That(_player.UnitState, Is.EqualTo(GameState.Attack));
+            Assert.That(_player.IsAttacking);
+            Assert.That(_player.TargetToPursue, Is.SameAs(enemy));
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(initial - _player.Damage));
+            Debug.Log($"DogPolyart on NavMesh, first hit {initial} -> {enemy.CurrentHealth}");
+
+            yield return WaitFor(() => enemy.IsDead, "defeat of the same DogPolyart");
+            Assert.That(enemy.CurrentHealth, Is.Zero);
+            yield return WaitFor(() => model == null && AtMarchSpeed(), "enemy removal and return to march speed");
+            yield return CheckForwardMotion();
+            Assert.That(_player.IsDead, Is.False);
+            Assert.That(_enemyParent.childCount, Is.Zero);
+            Debug.Log($"Enemy HP {enemy.CurrentHealth}, rolls {rolls.Count}, resumed at {_options.SquadRigidbody.linearVelocity.z}");
+        }
+
+        private IEnumerator StartMarch(EncounterRolls rolls = null)
+        {
+            Assert.That(ProjectContext.HasInstance, Is.False, "Expected a fresh Boot");
+            _hadDispatcher = MainThreadDispatcher.IsInitialized;
+            _started = true;
+            SceneManager.LoadSceneAsync("Boot", LoadSceneMode.Single);
+            yield return WaitFor(() => SceneManager.GetActiveScene().name == "StartMenuScene", "Boot to open menu");
+
+            var root = Object.FindAnyObjectByType<UIDocument>().rootVisualElement;
+            yield return WaitFor(() => Visible(root.Q("PlayButton")), "menu layout");
+            AssertTab(root, "Home");
+            yield return Click(root, "SquadTab");
+            AssertTab(root, "Squad");
+            yield return Click(root, "HomeTab");
+            AssertTab(root, "Home");
+
+            yield return Click(root, "PlayButton");
+            yield return WaitFor(() => SceneManager.GetActiveScene().name == "RoadScene", "Play to load RoadScene");
+            var container = SceneManager.GetActiveScene().GetRootGameObjects()
+                .Select(rootObject => rootObject.GetComponent<SceneContext>())
+                .Single(context => context != null).Container;
+            _road = container.Resolve<ISegmentContainer>();
+            if (rolls != null)
+            {
+                Assert.That(_road.EdgeSegmentPos.Value, Is.Zero, "The fixture needs to control the first encounter roll.");
+                SetEncounterRolls(container.Resolve<RandomGeneration>(), rolls);
+            }
+
+            var units = container.Resolve<ISquadUnitsProvider>();
+            _options = container.Resolve<IUnitOptions>();
+            _enemies = container.Resolve<IEnemySquadsProvider>();
+            _enemyParent = container.Resolve<IUIContainerObjectsParents>().EnemiesParent;
+            var panel = Object.FindAnyObjectByType<InitGameSceneController>().LoadPanel;
+            yield return WaitFor(() => !panel.activeSelf && units.Units.Count > 0, "DogPBR and hidden loading panel");
+
+            Assert.That(units.Units, Has.Count.EqualTo(1));
+            _player = units.Units[0];
+            Assert.That(_player.UnitObject.name, Does.StartWith("DogPBR"));
+            Assert.That(_player.UnitObject.activeInHierarchy && _player.Agent.isOnNavMesh);
+            yield return CheckForwardMotion();
+            Assert.That(_road.EdgeSegmentPos.Value, Is.Zero);
+            Assert.That(_enemies.EnemySquads, Is.Empty);
+            Debug.Log("Boot -> Home -> Squad -> Home -> Play -> RoadScene, DogPBR marching, loading panel hidden");
+        }
+
+        private static void SetEncounterRolls(RandomGeneration generation, EncounterRolls rolls)
+        {
+            // Replace only the random source of this run's scene singleton before its first roll.
+            var field = typeof(RandomGeneration).GetField("rnd",
+                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            Assert.That(field, Is.Not.Null, "The encounter fixture expects a nonpublic RandomGeneration.rnd field.");
+            Assert.That(field.FieldType, Is.EqualTo(typeof(System.Random)), "RandomGeneration.rnd must hold a System.Random.");
+            Assert.That(field.IsInitOnly, Is.False, "RandomGeneration.rnd must be writable by the fixture.");
+            Assert.That(field.GetValue(generation), Is.Not.Null,
+                "RandomGeneration.rnd must be initialized by the game before the fixture replaces it.");
+            field.SetValue(generation, rolls);
+        }
+
+        private bool AtMarchSpeed()
+        {
+            // Friction on the road reduces the measured velocity slightly after FixedUpdate.
+            float speed = _options.Velocity;
+            return Mathf.Abs(_options.SquadRigidbody.linearVelocity.z - speed) <= speed * 0.01f;
+        }
+
+        private IEnumerator CheckForwardMotion()
+        {
+            var body = _options.SquadRigidbody;
+            float squadZ = body.position.z;
+            float unitZ = _player.UnitPosition.z;
+            yield return WaitFor(() => AtMarchSpeed() && body.position.z > squadZ + 5f
+                && _player.UnitPosition.z > unitZ + 5f, "squad and player to advance at march speed");
+            Debug.Log($"Advance: squad {body.position.z - squadZ:F2}, unit {_player.UnitPosition.z - unitZ:F2}, " +
+                $"speed {body.linearVelocity.z:F3} of {_options.Velocity}");
+        }
+
+        private static IEnumerator WaitFor(Func<bool> ready, string expected)
+        {
+            double deadline = Time.realtimeSinceStartupAsDouble + 45;
+            while (!ready())
+            {
+                if (Time.realtimeSinceStartupAsDouble >= deadline)
+                    Assert.Fail($"Timed out waiting for {expected} in {SceneManager.GetActiveScene().name}");
+                yield return null;
+            }
+        }
+
+        private static bool Visible(VisualElement element)
+        {
+            return element?.panel != null && element.visible && element.resolvedStyle.display != DisplayStyle.None
+                && element.worldBound.width > 0 && element.worldBound.height > 0;
+        }
+
+        private static void AssertTab(VisualElement root, string selected)
+        {
+            foreach (string tab in new[] { "Home", "Squad", "Store" })
+            {
+                Assert.That(root.Q(tab + "Tab").ClassListContains("currentlySelectedTab"), Is.EqualTo(tab == selected), tab);
+                Assert.That(Visible(root.Q(tab + "Content")), Is.EqualTo(tab == selected), tab);
+            }
+        }
+
+        private static IEnumerator Click(VisualElement root, string name)
+        {
+            var button = root.Q<Button>(name);
+            Assert.That(Visible(button) && button.enabledInHierarchy, name);
+            Vector2 point = button.worldBound.center;
+            var hit = root.panel.Pick(point);
+            Assert.That(hit == button || (hit != null && button.Contains(hit)), $"Blocked {name}");
+            var mouse = new Event { type = EventType.MouseDown, button = 0, clickCount = 1, mousePosition = point };
+            using (var down = PointerDownEvent.GetPooled(mouse))
+                hit.SendEvent(down);
+            yield return null;
+            mouse.type = EventType.MouseUp;
+            using (var up = PointerUpEvent.GetPooled(mouse))
+                hit.SendEvent(up);
+            yield return null;
+        }
+
+        [UnityTearDown]
+        public IEnumerator UnloadRun()
+        {
+            if (!_started)
+                yield break;
+
+            _started = false;
+            var scene = SceneManager.GetActiveScene();
+            SceneManager.SetActiveScene(SceneManager.CreateScene(nameof(RoadRunTests)));
+            yield return SceneManager.UnloadSceneAsync(scene);
+            if (ProjectContext.HasInstance)
+                Object.Destroy(ProjectContext.Instance.gameObject);
+            if (!_hadDispatcher && MainThreadDispatcher.IsInitialized)
+                Object.Destroy(Object.FindAnyObjectByType<MainThreadDispatcher>().gameObject);
+            yield return null;
+        }
+    }
+}
