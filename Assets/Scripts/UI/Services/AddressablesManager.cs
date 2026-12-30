@@ -19,7 +19,14 @@ public class AddressablesManager : IInitializableAsync
         try
         {
             handle = Addressables.InitializeAsync(autoReleaseHandle: false);
-            await handle.ToUniTask();
+            if (!handle.IsDone)
+                await UniTask.WaitUntil(() => handle.IsDone);
+
+            if (handle.Status != AsyncOperationStatus.Succeeded)
+            {
+                throw handle.OperationException
+                    ?? new InvalidOperationException("Addressables initialization did not complete successfully.");
+            }
         }
         catch (Exception exception)
         {
