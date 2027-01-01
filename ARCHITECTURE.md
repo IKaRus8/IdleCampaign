@@ -4,7 +4,7 @@
 
 **Принятое решение.** Общей основой IdleCampaign станет Core из WordArena в виде пакета Unity. Владелец проекта создал отдельный репозиторий [IkarGamesCore](https://github.com/IKaRus8/IkarGamesCore). Целевая архитектура предусматривает фазы инициализации, управление временем жизни, общую шину событий, экраны, экономику, инвентарь и эффекты.
 
-**Исходная версия карты.** На `d2f9b3e` с Unity 6000.7.1f1 Core отсутствует в [манифесте](Packages/manifest.json) и [файле разрешённых версий](Packages/packages-lock.json). Исторический ориентир — обзор WordArena `docs/project-architecture.md` для `4dbf2605`, где описан каталог `Assets/Core`. Выбор версии, подключение пакета и сверка экспортируемых API выполняются в [IC-45](AUDIT.md#task-45).
+**Исходная версия карты IC-44.** На `d2f9b3e` с Unity 6000.7.1f1 Core отсутствовал в [манифесте](https://github.com/IKaRus8/IdleCampaign/blob/d2f9b3e83d559f02d294843c1f72776887b7f54e/Packages/manifest.json) и [файле разрешённых версий](https://github.com/IKaRus8/IdleCampaign/blob/d2f9b3e83d559f02d294843c1f72776887b7f54e/Packages/packages-lock.json). Исторический ориентир — обзор WordArena `docs/project-architecture.md` для `4dbf2605`, где описан каталог `Assets/Core`. Фактический состав закреплённого пакета, граница подключения и откат описаны в [IC-45](docs/ic-45-core.md).
 
 Далее описано целевое устройство. Примеры `RunSpec`, `RunSession` и других игровых типов обозначают роли в проекте. Реализованное поведение вынесено в [описание прототипа](PROJECT.md).
 
@@ -53,6 +53,8 @@ IdleCampaign
 [Текущие привязки](#текущие-привязки) · [Требования к пакету и функции игры](#требования-к-пакету-и-функции-игры) · [Зафиксированные проверки](#зафиксированные-проверки) · [Проверки до замены и возврат](#проверки-до-замены-и-возврат)
 
 ### Текущие привязки
+
+Привязки и вызовы в этом разделе зафиксированы на d2f9b3e до подключения Core.
 
 В [ProjectContext](Assets/Resources/ProjectContext.prefab) три вызова привязки [ProjectInstaller](Assets/Scripts/DI/Installers/ProjectInstaller.cs). Сервисы живут между сценами. `AddressablesManager` создаётся сразу, `ISceneLoadService → SceneLoadService` и `IResourceLoadService → ResourceLoadService` разрешаются по запросу. В [RoadScene](Assets/Scenes/RoadScene.unity) 13 вызовов привязки [RoadSceneMainInstaller](Assets/Scripts/DI/Installers/RoadSceneMainInstaller.cs), все на время контекста сцены. Четыре используют готовые компоненты сцены, остальные девять создают по одному экземпляру, из них только `EnemyManager` — сразу.
 
@@ -149,7 +151,7 @@ IdleCampaign
 
 ### Инициализация и навигация
 
-Сейчас [StartSceneController](Assets/Scripts/UI/UIControllers/StartSceneController.cs) открывает меню. Кнопка Play передаёт управление [SceneLoadService](Assets/Scripts/UI/Services/SceneLoadService.cs). Окончание загрузки сцены проверяется через `IsDone`, появление бойца ожидается отдельно в [InitGameSceneController](Assets/Scripts/UI/UIControllers/InitGameSceneController.cs). Между этими точками возможны отказ и повторный запрос.
+Сейчас Boot ждёт обязательную инициализацию Addressables через `ProjectInitializer` Core. После успеха контроллер запрашивает меню через `SceneLoadService`. Кнопка Play вызывает тот же сервис для перехода на дорогу. Окончание загрузки сцены проверяется через `IsDone`, появление бойца ожидается отдельно. Между этими точками возможны отказ и повторный запрос. [StartSceneController](Assets/Scripts/UI/UIControllers/StartSceneController.cs) · [SceneLoadService](Assets/Scripts/UI/Services/SceneLoadService.cs) · [InitGameSceneController](Assets/Scripts/UI/UIControllers/InitGameSceneController.cs).
 
 В целевом запуске приложение выполняет фазы по зависимостям.
 

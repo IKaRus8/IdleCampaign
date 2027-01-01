@@ -2,6 +2,7 @@
   "dependencies": {
     "com.cysharp.unitask": "2.5.11",
     "com.neuecc.unirx": "7.1.0",
+    "com.ikargames.core": "https://github.com/IKaRus8/IkarGamesCore.git#1ae2c183f96f0adc3352703e0f5e890b61e0c570",
     "com.unity.addressables": "4.2.0",
     "com.unity.ai.navigation": "2.0.17",
     "com.unity.cinemachine": "6.7.0",
@@ -51,6 +52,9 @@
     "com.unity.modules.wind": "1.0.0",
     "com.unity.modules.xr": "1.0.0"
   },
+  "testables": [
+    "com.ikargames.core"
+  ],
   "scopedRegistries": [
     {
       "name": "package.openupm.com",
