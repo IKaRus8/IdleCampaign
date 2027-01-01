@@ -2,7 +2,6 @@ using GameInfoModels.Interfaces;
 using Models.Interfaces;
 using System.Collections.Generic;
 using System.Linq;
-using UI.Interfaces;
 using UnityEngine;
 
 namespace GameInfoModels

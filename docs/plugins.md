@@ -52,7 +52,7 @@
 
 ## Исходный аудит и рекомендации
 
-Далее приведены состав проекта и рекомендации для ревизии `aec63d6` ветки `develop` на [Unity 6000.7.1f1](../ProjectSettings/ProjectVersion.txt) до очистки. Ссылки открывают сохранившиеся файлы рабочей копии.
+Далее приведены состав проекта и рекомендации для ревизии `aec63d6` ветки `develop` на [Unity 6000.7.1f1](../ProjectSettings/ProjectVersion.txt) до очистки. Ссылки открывают сохранившиеся файлы рабочей копии и снимок кода до перехода на общие ресурсы и экраны.
 
 Первым кандидатом на удаление был Heat UI. Рабочее меню уже построено на встроенном UI Toolkit. Для следующего экрана достаточно собственных компонентов, разметки UXML и стилей USS. Из сторонних библиотек с игровым кодом разумнее всего заменить UniRx. UniTask и Extenject стоит сохранить до проверки совместимости с Core из WordArena.
 
@@ -85,7 +85,7 @@
 
 **Отдельная миграция нужна экрану загрузки.** В [RoadScene](../Assets/Scenes/RoadScene.unity#L414) остались Canvas, Image, [текст Loading...](../Assets/Scenes/RoadScene.unity#L1316) с LiberationSans SDF, EventSystem и StandaloneInputModule. [InitGameSceneController](../Assets/Scripts/UI/UIControllers/InitGameSceneController.cs) показывает панель до завершения инициализации. При переносе на UI Toolkit важно сохранить этот момент скрытия и проверить поведение при задержке и ошибке.
 
-Сохранить привязки [PlayerParent и EnemiesParent](../Assets/Scenes/RoadScene.unity#L291) из [UIContainer](../Assets/Scripts/UI/Models/UIContainer.cs) до их переноса к владельцу объектов сцены. Ими пользуются [загрузчик игрока](../Assets/Scripts/UI/Services/SceneLoader.cs) и [фабрика врагов](../Assets/Scripts/GameLogic/Services/EnemyServices/EnemyFactory.cs).
+Сохранить привязки [PlayerParent и EnemiesParent](https://github.com/IKaRus8/IdleCampaign/blob/8ab73cb6c9edf8aa60ee1fa98d52496a9f420690/Assets/Scenes/RoadScene.unity#L291) из [UIContainer](https://github.com/IKaRus8/IdleCampaign/blob/8ab73cb6c9edf8aa60ee1fa98d52496a9f420690/Assets/Scripts/UI/Models/UIContainer.cs) до их переноса к владельцу объектов сцены. Ими пользуются [загрузчик игрока](https://github.com/IKaRus8/IdleCampaign/blob/8ab73cb6c9edf8aa60ee1fa98d52496a9f420690/Assets/Scripts/UI/Services/SceneLoader.cs) и [фабрика врагов](https://github.com/IKaRus8/IdleCampaign/blob/8ab73cb6c9edf8aa60ee1fa98d52496a9f420690/Assets/Scripts/GameLogic/Services/EnemyServices/EnemyFactory.cs).
 
 Даже после переноса панели отключать uGUI рано. В UniRx 7.1.0 есть расширения для `UnityEngine.UI` и `EventSystems`. В игре остались статические импорты [CanvasScaler](../Assets/Scripts/GameLogic/State/UnitAttackState.cs#L12) и [EventTrigger](../Assets/Scripts/GameLogic/StateEnemy/EnemyChaseState.cs#L10). После устранения этих связей проверить сборки, ввод и ссылки на шрифты, затем решить, можно ли удалить пакет uGUI и ресурсы TextMesh Pro.
 
@@ -110,7 +110,7 @@
 
 #### Что зависит от будущего Core
 
-[ProjectInstaller](../Assets/Scripts/DI/Installers/ProjectInstaller.cs) и [RoadSceneMainInstaller](../Assets/Scripts/DI/Installers/RoadSceneMainInstaller.cs) создают сервисы через Extenject. В проекте есть [ProjectContext](../Assets/Resources/ProjectContext.prefab) и контексты трёх игровых сцен. UniTask участвует в [ожидании инициализации](../Assets/Scripts/UI/Interfaces/IAsyncInitialization.cs), [загрузке ресурсов](../Assets/Scripts/UI/Services/ResourceLoadService.cs) и [смене сцен](../Assets/Scripts/UI/Services/SceneLoadService.cs).
+[ProjectInstaller](../Assets/Scripts/DI/Installers/ProjectInstaller.cs) и [RoadSceneMainInstaller](../Assets/Scripts/DI/Installers/RoadSceneMainInstaller.cs) создают сервисы через Extenject. В проекте есть [ProjectContext](../Assets/Resources/ProjectContext.prefab) и контексты трёх игровых сцен. UniTask участвует в [ожидании инициализации](https://github.com/IKaRus8/IdleCampaign/blob/8ab73cb6c9edf8aa60ee1fa98d52496a9f420690/Assets/Scripts/UI/Interfaces/IAsyncInitialization.cs), [загрузке ресурсов](https://github.com/IKaRus8/IdleCampaign/blob/8ab73cb6c9edf8aa60ee1fa98d52496a9f420690/Assets/Scripts/UI/Services/ResourceLoadService.cs) и [смене сцен](../Assets/Scripts/UI/Services/SceneLoadService.cs).
 
 [Архитектура проекта](../ARCHITECTURE.md#core-map) предусматривает общие сервисы из Core WordArena. На проверенной ревизии пакет ещё не подключён. Перед заменой этих библиотек сопоставить фактические зависимости Core, время жизни сервисов, обработку ошибок, отмену и освобождение ресурсов. Исключить вторую копию Extenject. Если Core совместим с текущим стеком, после вывода UniRx из сторонних библиотек игрового кода могут остаться только UniTask и Extenject.
 

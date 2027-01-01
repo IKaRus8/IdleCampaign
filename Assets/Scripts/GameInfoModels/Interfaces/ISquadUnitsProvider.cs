@@ -1,15 +1,13 @@
-﻿using Models.Interfaces;
 using System.Collections.Generic;
-using UnityEngine;
+using Models.Interfaces;
 
 namespace GameLogic.Interfaces
 {
     public interface ISquadUnitsProvider
     {
         List<IUnit> Units { get; set; }
-		public IUnit NearestUnitToEnemyZAxis { get; }
-		void AddUnit(IUnit unit);
-        void AddUnit(GameObject unit);
+        IUnit NearestUnitToEnemyZAxis { get; }
+        bool TryAddUnit(IUnit unit);
         void RemoveDeadUnits();
         void ResetUnitsPosition();
     }
