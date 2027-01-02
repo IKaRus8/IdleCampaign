@@ -1,19 +1,36 @@
-using GameInfoModels.Interfaces;
-using Models.Interfaces;
 using System.Collections.Generic;
 using System.Linq;
-using UnityEngine;
+using GameInfoModels.Interfaces;
+using Models.Interfaces;
 
 namespace GameInfoModels
 {
-    public class EnemyProvider : IEnemyProvider
+    internal sealed class EnemyProvider : IEnemyProvider
     {
-        public List<IEnemy> Enemies { get; set; } = new List<IEnemy>();
-        public bool IsEnemyNotExist => Enemies.Count == 0;
-        public IEnemy NearestEnemyToUnitZAxis => Enemies.Where(s => !s.IsDead).OrderBy(o => o.EnemyPosition.z).FirstOrDefault();
-		public void RemoveDeadEnemies()
+        private readonly List<IEnemy> _enemies;
+
+        public IReadOnlyList<IEnemy> Enemies { get; }
+
+        public EnemyProvider(IEnemy enemy)
         {
-            Enemies.RemoveAll(u => u.IsDead == true);
+            _enemies = new List<IEnemy> { enemy };
+            Enemies = _enemies.AsReadOnly();
+        }
+
+        public IEnemy NearestEnemyToUnitZAxis => _enemies.Where(enemy => !enemy.IsDead && enemy.EnemyObject != null)
+            .OrderBy(enemy => enemy.EnemyPosition.z).FirstOrDefault();
+
+        public void RemoveDeadEnemies()
+        {
+            for (int i = _enemies.Count - 1; i >= 0; i--)
+            {
+                var enemy = _enemies[i];
+                if (!enemy.IsDead)
+                    continue;
+
+                _enemies.RemoveAt(i);
+                enemy.ReleaseDefeatedView();
+            }
         }
     }
 }

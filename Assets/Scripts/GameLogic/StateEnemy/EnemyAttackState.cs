@@ -1,37 +1,39 @@
-﻿using Data.Enums;
+using System.Collections;
+using Combat;
+using Data.Enums;
 using Models;
 using Models.Interfaces;
-using System.Collections;
 using UniRx;
 using UnityEngine;
 
 namespace GameLogic.StateEnemy
 {
+    internal class EnemyAttackState : EnemyBaseState
+    {
+        private readonly DeathNotifications _deaths;
 
-	internal class EnemyAttackState : EnemyBaseState
-	{
-		public EnemyAttackState() : base(GameState.Attack)
-		{
-		}
-		public override void EnterState()
-		{
+        public EnemyAttackState(DeathNotifications deaths) : base(GameState.Attack)
+        {
+            _deaths = deaths;
+        }
 
-		}
-		public override void RunState(IEnemy enemy)
-		{
-			if (!enemy.IsAttacking)
-				MainThreadDispatcher.StartCoroutine(AttackUnit(enemy));
-		}
-		public override void ExitState()
-		{
+        public override void RunState(IEnemy enemy)
+        {
+            if (enemy.IsDead || enemy.IsAttacking)
+                return;
 
-		}
-		IEnumerator AttackUnit(IEnemy enemy)
-		{
-			enemy.IsAttacking = true;
-			enemy.TargetToPursue.TakeDamage(enemy.Damage);
-			yield return new WaitForSeconds(enemy.TimeBetweenAttack);
-			enemy.IsAttacking = false;
-		}
-	}
+            var target = enemy.TargetToPursue;
+            if (target == null || !enemy.Fighter.TryAttack(target.Fighter, out _, _deaths))
+                return;
+
+            enemy.IsAttacking = true;
+            MainThreadDispatcher.StartCoroutine(CompleteCooldown(enemy));
+        }
+
+        private static IEnumerator CompleteCooldown(IEnemy enemy)
+        {
+            yield return new WaitForSeconds(enemy.TimeBetweenAttack);
+            enemy.IsAttacking = false;
+        }
+    }
 }

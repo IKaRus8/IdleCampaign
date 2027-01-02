@@ -1,3 +1,4 @@
+using Combat;
 using Data.Enums;
 using Models.Interfaces;
 using UnityEngine;
@@ -7,63 +8,46 @@ namespace Models
 {
     public class Enemy : IEnemy
     {
-		private IUnit targetToPursue;
+        private readonly FighterPresentation _view;
+        private IUnit _targetToPursue;
 
-		public GameObject EnemyObject { get; set; }
-        public bool IsDead { get; set; }
-		public bool IsAttacking { get; set; }
-        public float CurrentHealth { get; private set; }
-		public float TimeBetweenAttack { get; }
-		public Vector3 EnemyPosition { get { if (EnemyObject == null) return Vector3.zero;return EnemyObject.transform.position; } }
-		public NavMeshAgent Agent { get; }
-		public Rigidbody Rigidbody { get; }
+        public Fighter Fighter { get; }
+        public GameState EnemyState { get; set; } = GameState.Idle;
+        public GameObject EnemyObject => _view.Instance;
+        public bool IsAttacking { get; set; }
+        public bool IsDead => Fighter.IsDead;
+        public float CurrentHealth => Fighter.CurrentHealth;
+        public float MaxHealth => Fighter.Stats.MaxHealth;
+        public float Damage => Fighter.Damage;
+        public float TimeBetweenAttack => Fighter.Stats.AttackInterval;
+        public NavMeshAgent Agent { get; }
+        public Rigidbody Rigidbody { get; }
+        public Vector3 EnemyPosition => EnemyObject != null ? EnemyObject.transform.position : Vector3.zero;
 
-		public IUnit TargetToPursue
-		{
-			get
-			{
-				if (targetToPursue == null)
-				{
-					return null;
-				}
-				if (targetToPursue.IsDead)
-				{
-					targetToPursue = null;
-					return null;
-				}
-				return targetToPursue;
-			}
-			set { targetToPursue = value; }
-		}
-
-		public float MaxHealth { get; }
-        public float Damage { get; }
-		public GameState EnemyState { get; set; }
-
-		public Enemy(GameObject enemyObject)
+        public IUnit TargetToPursue
         {
-            EnemyObject = enemyObject;
-            EnemyState = GameState.Idle;
-            IsDead = false;
-            Agent = EnemyObject.GetComponent<NavMeshAgent>();
-			Rigidbody = EnemyObject.GetComponent<Rigidbody>();
-			
-			MaxHealth = 40f;
-			CurrentHealth = MaxHealth;
-			TimeBetweenAttack = 2f;
-			Damage = 10f;
-		}
-
-        public void TakeDamage(float damageAmount)
-        {
-            CurrentHealth -= damageAmount;
-            if (CurrentHealth <= 0)
+            get
             {
-                CurrentHealth = 0;
-                IsDead = true;
-                GameObject.Destroy(EnemyObject);
-                EnemyObject = null;
+                if (IsDead || _targetToPursue?.IsDead == true || _targetToPursue?.UnitObject == null)
+                    _targetToPursue = null;
+
+                return _targetToPursue;
             }
+            set => _targetToPursue = value;
+        }
+
+        public Enemy(GameObject enemyObject, FighterStats stats)
+        {
+            Fighter = new Fighter(stats);
+            _view = new FighterPresentation(enemyObject);
+            Agent = enemyObject.GetComponent<NavMeshAgent>();
+            Rigidbody = enemyObject.GetComponent<Rigidbody>();
+        }
+
+        void ICombatant.ReleaseDefeatedView()
+        {
+            if (IsDead)
+                _view.Release();
         }
     }
 }

@@ -1,4 +1,5 @@
-﻿using Data.Enums;
+using Combat;
+using Data.Enums;
 using GameLogic.Interfaces;
 using Models;
 using Models.Interfaces;
@@ -17,7 +18,7 @@ namespace GameLogic.StateEnemy
 
 		private Dictionary<GameState, EnemyBaseState> _allStates;
 
-		public EnemyStateManager(ISquadUnitsProvider squadUnitsProvider, float attackRadius, float chaseRadius)
+		public EnemyStateManager(ISquadUnitsProvider squadUnitsProvider, float attackRadius, float chaseRadius, DeathNotifications deaths)
 		{
 			_squadUnitsProvider = squadUnitsProvider;
 			_attackRadius = attackRadius;
@@ -28,11 +29,14 @@ namespace GameLogic.StateEnemy
 				{GameState.Idle, new EnemyIdleState()},
 				{GameState.Walk, new EnemyWalkState()},
 				{GameState.Chase, new EnemyChaseState()},
-				{GameState.Attack, new EnemyAttackState()}
+				{GameState.Attack, new EnemyAttackState(deaths)}
 			};
 		}
 		public void EnemyState(IEnemy enemy)
 		{
+			if (enemy.IsDead || enemy.EnemyObject == null)
+				return;
+
 			switch (enemy.EnemyState)
 			{
 				case GameState.Idle:
@@ -120,7 +124,7 @@ namespace GameLogic.StateEnemy
 
 			foreach (IUnit unit in _squadUnitsProvider.Units)
 			{
-				if (unit.IsDead)
+				if (unit.IsDead || unit.UnitObject == null)
 				{
 					continue;
 				}

@@ -1,33 +1,37 @@
-﻿using Data.Enums;
+using System.Collections;
+using Combat;
+using Data.Enums;
 using Models;
 using Models.Interfaces;
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using UniRx;
 using UnityEngine;
-using static UnityEngine.UI.CanvasScaler;
 
 namespace GameLogic.State
 {
     public class UnitAttackState : UnitBaseState
     {
-        public UnitAttackState() : base(GameState.Attack)
+        private readonly DeathNotifications _deaths;
+
+        public UnitAttackState(DeathNotifications deaths) : base(GameState.Attack)
         {
+            _deaths = deaths;
         }
 
         public override void RunCurrentState(IUnit unit)
         {
-            if(!unit.IsAttacking)
-                MainThreadDispatcher.StartCoroutine(AttackEnemy(unit));
-        }
-        IEnumerator AttackEnemy(IUnit unit)
-        {
+            if (unit.IsDead || unit.IsAttacking)
+                return;
+
+            var target = unit.TargetToPursue;
+            if (target == null || !unit.Fighter.TryAttack(target.Fighter, out _, _deaths))
+                return;
+
             unit.IsAttacking = true;
-            unit.TargetToPursue.TakeDamage(unit.Damage);
+            MainThreadDispatcher.StartCoroutine(CompleteCooldown(unit));
+        }
+
+        private static IEnumerator CompleteCooldown(IUnit unit)
+        {
             yield return new WaitForSeconds(unit.TimeBetweenAttack);
             unit.IsAttacking = false;
         }

@@ -1,6 +1,7 @@
 {
     "name": "IdleCampaign.Tests.PlayMode",
     "references": [
+        "Combat",
         "Core.Events",
         "Core.Initialization",
         "Core.ResourceLoader",

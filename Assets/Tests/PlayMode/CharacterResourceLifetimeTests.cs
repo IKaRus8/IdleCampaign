@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Threading;
+using Combat;
 using Core.ResourceLoader;
 using Core.ResourceLoader.Interfaces;
 using Cysharp.Threading.Tasks;
@@ -36,6 +37,7 @@ namespace IdleCampaign.Tests.PlayMode
         private GameObject _prefabRoot;
         private GameObject _prefab;
         private string _key;
+        private CombatCatalogSnapshot _combat;
         private ControlledProvider _provider;
         private ResourceLocationMap _locator;
         private ResourcesLoadService _resources;
@@ -57,6 +59,8 @@ namespace IdleCampaign.Tests.PlayMode
             }
 
             _key = Guid.NewGuid().ToString("N");
+            _combat = new CombatCatalogSnapshot(CreateCombatant("player", "ConfiguredPlayer"),
+                CreateCombatant("enemy", _key), 100);
             _provider = new ControlledProvider(_key);
             _locator = new ResourceLocationMap(_key);
             _locator.Add(_key, new ResourceLocationBase(_key, _key, _provider.ProviderId, typeof(GameObject)));
@@ -98,8 +102,8 @@ namespace IdleCampaign.Tests.PlayMode
         [UnityTest]
         public IEnumerator TwoClonesRetainThePrefabUntilTheLastCloneIsDestroyed()
         {
-            var first = _factory.CreateEnemy(new Vector3(3, 0, 3), _key, CancellationToken.None);
-            var second = _factory.CreateEnemy(new Vector3(-3, 0, 3), _key, CancellationToken.None);
+            var first = _factory.CreateEnemy(new Vector3(3, 0, 3), _combat.Enemy, CancellationToken.None);
+            var second = _factory.CreateEnemy(new Vector3(-3, 0, 3), _combat.Enemy, CancellationToken.None);
             yield return WaitFor(() => _provider.Loads == 1, "the shared provider load");
             Assert.That(first.Status, Is.EqualTo(UniTaskStatus.Pending));
             Assert.That(second.Status, Is.EqualTo(UniTaskStatus.Pending));
@@ -116,14 +120,18 @@ namespace IdleCampaign.Tests.PlayMode
             AssertPose(firstEnemy, new Vector3(3, 0, 3));
             AssertPose(secondEnemy, new Vector3(-3, 0, 3));
 
-            firstEnemy.TakeDamage(firstEnemy.MaxHealth);
+            var squads = new EnemySquadsProvider();
+            Assert.That(squads.TryAddSquad(firstEnemy), Is.True);
+            Assert.That(squads.TryAddSquad(secondEnemy), Is.True);
+
+            KillEnemy(firstEnemy, squads);
             yield return WaitFor(() => firstClone == null, "the first dead clone to be destroyed");
             Assert.That(finalClone != null, Is.True);
             Assert.That(_provider.Releases, Is.Zero);
 
             bool releasedWhileCloneAlive = false;
             _provider.OnRelease = () => releasedWhileCloneAlive = finalClone != null;
-            secondEnemy.TakeDamage(secondEnemy.MaxHealth);
+            KillEnemy(secondEnemy, squads);
             Assert.That(_provider.Releases, Is.Zero);
 
             yield return WaitFor(() => _provider.Releases == 1, "the release after the final clone");
@@ -138,13 +146,13 @@ namespace IdleCampaign.Tests.PlayMode
         {
             using var road = new SegmentPositions();
             var squads = new RejectingSquads();
-            var spawner = new ControlledSpawner(_factory, _key);
+            var spawner = new ControlledSpawner(_factory, _combat);
             _manager = new EnemyManager(road, spawner, squads);
             road.EdgeSegmentPos.Value = 3;
             Assert.That(spawner.Requests, Is.Zero);
 
-            _manager.StartSpawning();
-            _manager.StartSpawning();
+            _manager.StartSpawning(_combat);
+            _manager.StartSpawning(_combat);
             yield return WaitFor(() => _provider.Loads == 1, "the enemy prefab request");
             Assert.That(spawner.Requests, Is.EqualTo(1));
 
@@ -164,11 +172,11 @@ namespace IdleCampaign.Tests.PlayMode
         [UnityTest]
         public IEnumerator RejectedPlayerRegistrationFaultsInitializationAndReleasesPrefab()
         {
-            using var resources = new PlayerKeyResources(_key);
+            using var resources = new PlayerKeyResources(_combat.Player.PrefabKey, _key);
             var squad = new RejectingPlayers();
             var loader = new SceneLoader(new CharacterPrefabFactory(resources), _parent, squad);
             var chapters = new ChapterCatalogSnapshot(new[] { new ChapterDefinition("first", "forest", 0) });
-            var run = new RunSpec(Guid.NewGuid(), chapters);
+            var run = new RunSpec(Guid.NewGuid(), chapters, _combat);
             var initialization = loader.LoadPlayerAsync(run, CancellationToken.None);
             yield return WaitFor(() => _provider.Loads == 1, "the player prefab request");
 
@@ -178,7 +186,7 @@ namespace IdleCampaign.Tests.PlayMode
             yield return WaitFor(() => initialization.Status != UniTaskStatus.Pending, "the refused player initialization");
 
             Assert.That(() => initialization.GetAwaiter().GetResult(),
-                Throws.TypeOf<InvalidOperationException>().With.Message.Contains("DogPBR"));
+                Throws.TypeOf<InvalidOperationException>().With.Message.Contains(_combat.Player.PrefabKey));
             Assert.That(squad.WasLiveWhenRejected, Is.True);
             Assert.That(Vector3.Distance(squad.LocalPosition, _prefab.transform.localPosition), Is.LessThan(0.1f));
             Assert.That(Quaternion.Angle(squad.LocalRotation, _prefab.transform.localRotation), Is.LessThan(0.1f));
@@ -197,8 +205,8 @@ namespace IdleCampaign.Tests.PlayMode
             ResourceManager.ExceptionHandler = (_, _) => { };
             try
             {
-                var request = _factory.CreateEnemy(new Vector3(0, 0, 3), Guid.NewGuid().ToString("N"),
-                    CancellationToken.None);
+                var unknown = CreateCombatant("unknown", Guid.NewGuid().ToString("N"));
+                var request = _factory.CreateEnemy(new Vector3(0, 0, 3), unknown, CancellationToken.None);
                 yield return WaitFor(() => IsComplete(request), "failure for the unknown key");
                 Assert.That(() => request.GetAwaiter().GetResult(), Throws.TypeOf<InvalidKeyException>());
             }
@@ -217,9 +225,9 @@ namespace IdleCampaign.Tests.PlayMode
         {
             using var road = new SegmentPositions();
             var squads = new EnemySquadsProvider();
-            var spawner = new ControlledSpawner(_factory, _key);
+            var spawner = new ControlledSpawner(_factory, _combat);
             _manager = new EnemyManager(road, spawner, squads);
-            _manager.StartSpawning();
+            _manager.StartSpawning(_combat);
             road.EdgeSegmentPos.Value = 3;
             yield return WaitFor(() => _provider.Loads == 1, "the pending enemy load");
 
@@ -231,7 +239,7 @@ namespace IdleCampaign.Tests.PlayMode
             Assert.That(squads.EnemySquads, Is.Empty);
             Assert.That(_parent.childCount, Is.Zero);
 
-            _manager.StartSpawning();
+            _manager.StartSpawning(_combat);
             road.EdgeSegmentPos.Value = 4;
             Assert.That(spawner.Requests, Is.EqualTo(1));
             _provider.Complete(_prefab);
@@ -247,8 +255,8 @@ namespace IdleCampaign.Tests.PlayMode
         {
             using var road = new SegmentPositions();
             var squads = new EnemySquadsProvider();
-            _manager = new EnemyManager(road, new ControlledSpawner(_factory, _key), squads);
-            _manager.StartSpawning();
+            _manager = new EnemyManager(road, new ControlledSpawner(_factory, _combat), squads);
+            _manager.StartSpawning(_combat);
             road.EdgeSegmentPos.Value = 3;
             yield return WaitFor(() => _provider.Loads == 1, "the live enemy prefab request");
 
@@ -275,7 +283,7 @@ namespace IdleCampaign.Tests.PlayMode
         {
             Object.Destroy(_prefab.GetComponent<NavMeshAgent>());
             yield return null;
-            var request = _factory.CreateEnemy(new Vector3(0, 0, 3), _key, CancellationToken.None);
+            var request = _factory.CreateEnemy(new Vector3(0, 0, 3), _combat.Enemy, CancellationToken.None);
             yield return WaitFor(() => _provider.Loads == 1, "the prefab with a missing component");
 
             _provider.Complete(_prefab);
@@ -318,6 +326,18 @@ namespace IdleCampaign.Tests.PlayMode
             Assert.That(Vector3.Distance(enemy.EnemyPosition, _parent.TransformPoint(localPosition)), Is.LessThan(0.1f));
             var expectedRotation = _parent.rotation * Quaternion.LookRotation(Vector3.back);
             Assert.That(Quaternion.Angle(enemy.EnemyObject.transform.rotation, expectedRotation), Is.LessThan(0.1f));
+        }
+
+        private static CombatantDefinition CreateCombatant(string id, string prefabKey)
+        {
+            return new CombatantDefinition(id, prefabKey, new FighterStats(100f, 15f, 2f), 40f, 20f, 3f);
+        }
+
+        private static void KillEnemy(IEnemy enemy, EnemySquadsProvider squads)
+        {
+            var attacker = new Fighter(new FighterStats(100f, enemy.MaxHealth, 2f));
+            Assert.That(attacker.TryAttack(enemy.Fighter, out _), Is.True);
+            squads.RemoveDeadEnemies();
         }
 
         private static bool IsComplete(UniTask<IEnemy> task) => task.Status != UniTaskStatus.Pending;
@@ -369,24 +389,25 @@ namespace IdleCampaign.Tests.PlayMode
         private sealed class ControlledSpawner : IEnemySpawner
         {
             private readonly IEnemyFactory _factory;
-            private readonly string _key;
+            private readonly CombatCatalogSnapshot _expectedCatalog;
 
             public int Requests { get; private set; }
             public bool WaitCancelled { get; private set; }
 
-            public ControlledSpawner(IEnemyFactory factory, string key)
+            public ControlledSpawner(IEnemyFactory factory, CombatCatalogSnapshot expectedCatalog)
             {
                 _factory = factory;
-                _key = key;
+                _expectedCatalog = expectedCatalog;
             }
 
-            public async UniTask<IEnemy> Spawn(Vector3 position, string enemyKey, CancellationToken cancellationToken)
+            public async UniTask<IEnemy> Spawn(Vector3 position, CombatCatalogSnapshot combat,
+                CancellationToken cancellationToken)
             {
                 Requests++;
-                Assert.That(enemyKey, Is.EqualTo("DogPolyart"));
+                Assert.That(combat, Is.SameAs(_expectedCatalog));
                 try
                 {
-                    return await _factory.CreateEnemy(position, _key, cancellationToken);
+                    return await _factory.CreateEnemy(position, combat.Enemy, cancellationToken);
                 }
                 catch (OperationCanceledException)
                 {
@@ -410,20 +431,25 @@ namespace IdleCampaign.Tests.PlayMode
 
         private sealed class PlayerKeyResources : ResourcesLoadService, IResourceLoadService
         {
+            private readonly string _expectedKey;
             private readonly string _fixtureKey;
 
-            public PlayerKeyResources(string fixtureKey) => _fixtureKey = fixtureKey;
+            public PlayerKeyResources(string expectedKey, string fixtureKey)
+            {
+                _expectedKey = expectedKey;
+                _fixtureKey = fixtureKey;
+            }
 
             UniTask<T> IResourceLoadService.LoadAsync<T>(string key, ILifetime lifetime)
             {
-                Assert.That(key, Is.EqualTo("DogPBR"));
+                Assert.That(key, Is.EqualTo(_expectedKey));
                 return base.LoadAsync<T>(_fixtureKey, lifetime);
             }
         }
 
         private sealed class RejectingPlayers : ISquadUnitsProvider
         {
-            public List<IUnit> Units { get; set; } = new();
+            public IReadOnlyList<IUnit> Units { get; } = Array.Empty<IUnit>();
             public IUnit NearestUnitToEnemyZAxis => null;
             public GameObject RejectedClone { get; private set; }
             public bool WasLiveWhenRejected { get; private set; }
@@ -446,7 +472,7 @@ namespace IdleCampaign.Tests.PlayMode
 
         private sealed class RejectingSquads : IEnemySquadsProvider
         {
-            public List<IEnemyProvider> EnemySquads { get; set; } = new();
+            public IReadOnlyList<IEnemyProvider> EnemySquads { get; } = Array.Empty<IEnemyProvider>();
             public int Attempts { get; private set; }
             public GameObject RejectedClone { get; private set; }
             public bool WasLiveWhenRejected { get; private set; }
@@ -459,10 +485,7 @@ namespace IdleCampaign.Tests.PlayMode
                 return false;
             }
 
-            public void RemoveSquadEnemy(IEnemyProvider enemyProvider)
-            {
-                EnemySquads.Remove(enemyProvider);
-            }
+            public void RemoveDeadEnemies() { }
         }
     }
 }

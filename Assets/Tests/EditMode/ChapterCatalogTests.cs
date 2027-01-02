@@ -102,12 +102,14 @@ namespace IdleCampaign.Tests.EditMode
             SetExampleChapters();
             var snapshot = _source.CreateSnapshot();
             var attemptId = Guid.NewGuid();
-            var run = new RunSpec(attemptId, snapshot);
+            var catalog = AssetDatabase.LoadAssetAtPath<CombatCatalogAsset>("Assets/Settings/Campaign/CombatCatalog.asset");
+            var combat = new CombatCatalogSource(catalog).CreateSnapshot();
+            var run = new RunSpec(attemptId, snapshot, combat);
 
             SetChapters(("different", "coast", 0), ("second", "desert", 500));
 
             Assert.That(run.AttemptId, Is.EqualTo(attemptId));
-            Assert.That(run.PlayerKey, Is.EqualTo("DogPBR"));
+            Assert.That(run.Combat, Is.SameAs(combat));
             Assert.That(run.Chapters, Is.SameAs(snapshot));
             Assert.That(run.StartChapter.ChapterId, Is.EqualTo("first"));
             Assert.That(run.Chapters.GetChapterAt(400).ChapterId, Is.EqualTo("second"));

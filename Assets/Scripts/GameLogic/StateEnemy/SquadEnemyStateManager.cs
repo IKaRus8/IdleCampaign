@@ -1,148 +1,90 @@
-﻿using Data.Enums;
+using System.Collections.Generic;
+using Data.Enums;
 using GameInfoModels.Interfaces;
 using GameLogic.Interfaces;
 using Models;
-using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
-using Zenject;
 
 namespace GameLogic.StateEnemy
 {
-	public class SquadEnemyStateManager : ISquadEnemyStateManager
-	{
-		private IEnemySquadsProvider _enemySquadsProvider;
-		private ISquadUnitsProvider _squadUnitsProvider;
-		private IEnemyOptions _enemyOptions;
-		private IEnemyProvider _currentSquadEnemy;
+    public class SquadEnemyStateManager : ISquadEnemyStateManager
+    {
+        private readonly IEnemySquadsProvider _enemySquadsProvider;
+        private readonly ISquadUnitsProvider _squadUnitsProvider;
+        private readonly IEnemyOptions _enemyOptions;
+        private Dictionary<GameState, SquadEnemyBaseState> _allStates;
+        private SquadEnemyBaseState _currentState;
 
-		private SquadEnemyBaseState _currentState;
-		private Dictionary<GameState, SquadEnemyBaseState> _allStates;
+        public SquadEnemyStateManager(IEnemyOptions enemyOptions, IEnemySquadsProvider enemySquadsProvider,
+            ISquadUnitsProvider squadUnitsProvider)
+        {
+            _enemyOptions = enemyOptions;
+            _enemySquadsProvider = enemySquadsProvider;
+            _squadUnitsProvider = squadUnitsProvider;
+        }
 
-		public SquadEnemyStateManager(IEnemyOptions enemyOptions,IEnemySquadsProvider enemySquadsProvider, ISquadUnitsProvider squadUnitsProvider)
-		{
-			_enemySquadsProvider = enemySquadsProvider;
-			_squadUnitsProvider = squadUnitsProvider;
-			_enemyOptions = enemyOptions;
+        public void RunState()
+        {
+            InitializeStates();
+            _enemySquadsProvider.RemoveDeadEnemies();
+            CheckUnit();
+            _currentState.RunState();
+        }
 
-			_allStates = new Dictionary<GameState, SquadEnemyBaseState>()
-			{
-				{GameState.Idle, new SquadEnemyIdleState() },
-				{GameState.Chase, new SquadEnemyChaseState(enemySquadsProvider) },
-				{GameState.Attack, new SquadEnemyAttackState(enemySquadsProvider,squadUnitsProvider,enemyOptions.EnemyAttackRadius,enemyOptions.EnemySquadAttackRadius) }
-			};
-			_currentState = _allStates[GameState.Idle];
+        private void InitializeStates()
+        {
+            if (_allStates != null)
+                return;
 
-			_currentSquadEnemy = null;
-		}
+            _allStates = new Dictionary<GameState, SquadEnemyBaseState>
+            {
+                { GameState.Idle, new SquadEnemyIdleState() },
+                { GameState.Chase, new SquadEnemyChaseState(_enemySquadsProvider) },
+                { GameState.Attack, new SquadEnemyAttackState(_enemySquadsProvider, _squadUnitsProvider,
+                    _enemyOptions.EnemyAttackRadius, _enemyOptions.EnemySquadAttackRadius) }
+            };
+            _currentState = _allStates[GameState.Idle];
+        }
 
-		public void RunState()
-		{
-			CheckUnit();
-			_currentState.RunState();
-		}
+        private void CheckUnit()
+        {
+            var squads = _enemySquadsProvider.EnemySquads;
+            var nearestEnemy = squads.Count > 0 ? squads[0].NearestEnemyToUnitZAxis : null;
+            var nearestUnit = _squadUnitsProvider.NearestUnitToEnemyZAxis;
+            if (nearestEnemy == null || nearestUnit == null)
+            {
+                SwitchState(GameState.Idle);
+                return;
+            }
 
-		private void CheckUnit()
-		{
-			if (CheckCurrentSquadEnemyNullable())
-			{
-				SwitchState(GameState.Idle);
-				return;
-			}
-			var nearestUnit = _squadUnitsProvider.NearestUnitToEnemyZAxis;
-			var nearestEnemy = _enemySquadsProvider.EnemySquads[0].NearestEnemyToUnitZAxis;
+            float distance = Vector3.Distance(nearestUnit.UnitPosition, nearestEnemy.EnemyPosition);
+            switch (_currentState.GameState)
+            {
+                case GameState.Idle:
+                    if (distance <= _enemyOptions.EnemySquadChaseRadius)
+                        SwitchState(GameState.Chase);
+                    break;
+                case GameState.Chase:
+                    if (distance < _enemyOptions.EnemySquadAttackRadius)
+                        SwitchState(GameState.Attack);
+                    else if (distance >= _enemyOptions.EnemySquadChaseRadius)
+                        SwitchState(GameState.Idle);
+                    break;
+                case GameState.Attack:
+                    if (distance >= _enemyOptions.EnemySquadAttackRadius)
+                        SwitchState(distance < _enemyOptions.EnemySquadChaseRadius ? GameState.Chase : GameState.Idle);
+                    break;
+            }
+        }
 
-			if (nearestEnemy == null || nearestUnit == null)
-			{
-				SwitchState(GameState.Idle);
-				return;
-			}
-			var UnitContainerPosition = nearestUnit.UnitPosition;
-			var enemyContainerPosition = nearestEnemy.EnemyPosition;
-			var distance = Vector3.Distance(UnitContainerPosition, enemyContainerPosition);
-			switch (_currentState.GameState)
-			{
-				case GameState.Idle:
-					CheckUnitForIdleState(distance);
-					break;
-				case GameState.Chase:
-					CheckUnitForChaseState(distance);
-					break;
-				case GameState.Attack:
-					CheckUnitForAttackState(distance);
-					break;
-				default:
-					break;
-			}
-		}
-		private void CheckUnitForIdleState(float distance)
-		{
-			if (distance > _enemyOptions.EnemySquadChaseRadius)
-			{
-				return;
-			}
-			SwitchState(GameState.Chase);
-		}
-		private void CheckUnitForChaseState(float distance)
-		{
-			if (distance < _enemyOptions.EnemySquadAttackRadius)
-			{
-				SwitchState(GameState.Attack);
-				return;
-			}
-			if (distance < _enemyOptions.EnemySquadChaseRadius)
-			{
-				return;
-			}
-			SwitchState(GameState.Idle);
-		}
+        private void SwitchState(GameState state)
+        {
+            if (_currentState.GameState == state)
+                return;
 
-		private void CheckUnitForAttackState(float distance)
-		{
-			if (distance < _enemyOptions.EnemySquadAttackRadius)
-			{
-				return;
-			}
-			if (distance < _enemyOptions.EnemySquadChaseRadius)
-			{
-				SwitchState(GameState.Chase);
-				return;
-			}
-			SwitchState(GameState.Idle);
-		}
-
-		private bool CheckCurrentSquadEnemyNullable()
-		{
-			if (_currentSquadEnemy == null)
-			{
-				return TryInitializeCurrentSquadEnemy();
-			}
-			if (!_currentSquadEnemy.IsEnemyNotExist)
-			{
-				return false;
-			}
-			_enemySquadsProvider.RemoveSquadEnemy(_currentSquadEnemy);
-			return TryInitializeCurrentSquadEnemy();
-		}
-		private bool TryInitializeCurrentSquadEnemy()
-		{
-			var enemySquads = _enemySquadsProvider.EnemySquads;
-			if (enemySquads.Count() == 0 || enemySquads[0].Enemies.Count == 0)
-			{
-				_currentSquadEnemy = null;
-				return true;
-			}
-			_currentSquadEnemy = enemySquads[0];
-			return false;
-		}
-		private void SwitchState(GameState gameState)
-		{
-			if (_currentState.GameState != gameState)
-			{
-				_currentState.ExitState();
-				_currentState = _allStates[gameState];
-				_currentState.EnterState();
-			}
-		}
-	}
+            _currentState.ExitState();
+            _currentState = _allStates[state];
+            _currentState.EnterState();
+        }
+    }
 }

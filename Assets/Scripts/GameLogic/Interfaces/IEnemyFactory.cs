@@ -7,6 +7,6 @@ namespace GameLogic.Interfaces
 {
     public interface IEnemyFactory
     {
-        UniTask<IEnemy> CreateEnemy(Vector3 enemyPosition, string enemyKey, CancellationToken cancellationToken);
+        UniTask<IEnemy> CreateEnemy(Vector3 enemyPosition, CombatantDefinition definition, CancellationToken cancellationToken);
     }
 }

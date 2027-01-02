@@ -1,0 +1,9 @@
+{
+    "name": "Combat",
+    "rootNamespace": "Combat",
+    "references": [
+        "Core.ModifierSystem",
+        "Core.EffectSystem"
+    ],
+    "noEngineReferences": true
+}

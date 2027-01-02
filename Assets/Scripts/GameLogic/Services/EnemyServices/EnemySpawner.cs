@@ -8,8 +8,6 @@ namespace GameLogic.Services
 {
     public class EnemySpawner : IEnemySpawner
     {
-        private const float Chance = 80f;
-
         private readonly RandomGeneration _randomGeneration;
         private readonly IEnemyFactory _enemyFactory;
 
@@ -19,12 +17,12 @@ namespace GameLogic.Services
             _enemyFactory = enemyFactory;
         }
 
-        public UniTask<IEnemy> Spawn(Vector3 enemyPosition, string enemyKey, CancellationToken cancellationToken)
+        public UniTask<IEnemy> Spawn(Vector3 enemyPosition, CombatCatalogSnapshot combat, CancellationToken cancellationToken)
         {
-            if (!_randomGeneration.IsRandomEventSuccessful(Chance))
+            if (!_randomGeneration.IsRandomEventSuccessful(combat.EncounterChance))
                 return UniTask.FromResult<IEnemy>(null);
 
-            return _enemyFactory.CreateEnemy(enemyPosition, enemyKey, cancellationToken);
+            return _enemyFactory.CreateEnemy(enemyPosition, combat.Enemy, cancellationToken);
         }
     }
 }

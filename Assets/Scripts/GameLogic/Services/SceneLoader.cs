@@ -23,16 +23,17 @@ namespace GameLogic.Services
 
         public async UniTask<IUnit> LoadPlayerAsync(RunSpec spec, CancellationToken token)
         {
-            var player = await _characters.InstantiateAsync(spec.PlayerKey, _playerParent, token);
+            var definition = spec.Combat.Player;
+            var player = await _characters.InstantiateAsync(definition.PrefabKey, _playerParent, token);
 
             var registered = false;
             try
             {
                 token.ThrowIfCancellationRequested();
-                var unit = new Unit(player);
+                var unit = new Unit(player, definition.Stats);
                 registered = _players.TryAddUnit(unit);
                 if (!registered)
-                    throw new InvalidOperationException($"The squad refused to register {spec.PlayerKey}.");
+                    throw new InvalidOperationException($"The squad refused to register {definition.PrefabKey}.");
 
                 return unit;
             }

@@ -232,7 +232,8 @@ namespace IdleCampaign.Tests.PlayMode
             arrange(bus);
             _viewEvents = new RecordingEventBus(bus);
             _resources = new ControlledPlayerResources(project.Resolve<IResourceLoadService>());
-            var spec = new RunSpec(Guid.NewGuid(), project.Resolve<IChapterCatalogSource>().CreateSnapshot());
+            var spec = new RunSpec(Guid.NewGuid(), project.Resolve<IChapterCatalogSource>().CreateSnapshot(),
+                project.Resolve<ICombatCatalogSource>().CreateSnapshot());
             _attemptId = spec.AttemptId;
 
             Assert.That(SceneContext.ExtraBindingsLateInstallMethod, Is.Null);

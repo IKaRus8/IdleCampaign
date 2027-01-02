@@ -11,8 +11,6 @@ namespace GameLogic.Services
 {
     public class EnemyManager : IDisposable
     {
-        private const string EnemyKey = "DogPolyart";
-
         private readonly ISegmentContainer _segmentContainer;
         private readonly SingleAssignmentDisposable _segmentSubscription = new();
         private readonly IEnemySpawner _enemySpawner;
@@ -30,28 +28,28 @@ namespace GameLogic.Services
             _sceneToken = _sceneEnd.Token;
         }
 
-        public void StartSpawning()
+        public void StartSpawning(CombatCatalogSnapshot combat)
         {
             if (_spawning || _sceneToken.IsCancellationRequested)
                 return;
 
             _spawning = true;
-            _segmentSubscription.Disposable = _segmentContainer.EdgeSegmentPos.Subscribe(OnSegmentMoved);
+            _segmentSubscription.Disposable = _segmentContainer.EdgeSegmentPos.Subscribe(position => OnSegmentMoved(position, combat));
         }
 
-        private void OnSegmentMoved(float edgeSegmentPos)
+        private void OnSegmentMoved(float edgeSegmentPos, CombatCatalogSnapshot combat)
         {
             if (edgeSegmentPos != 0 && !_sceneToken.IsCancellationRequested)
-                SpawnEnemyAsync(edgeSegmentPos).Forget();
+                SpawnEnemyAsync(edgeSegmentPos, combat).Forget();
         }
 
-        private async UniTask SpawnEnemyAsync(float edgeSegmentPos)
+        private async UniTask SpawnEnemyAsync(float edgeSegmentPos, CombatCatalogSnapshot combat)
         {
             IEnemy enemy = null;
             var registered = false;
             try
             {
-                enemy = await _enemySpawner.Spawn(new Vector3(0, 0, edgeSegmentPos), EnemyKey, _sceneToken);
+                enemy = await _enemySpawner.Spawn(new Vector3(0, 0, edgeSegmentPos), combat, _sceneToken);
                 if (enemy == null)
                     return;
 

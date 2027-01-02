@@ -122,6 +122,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _chapterCatalog: {fileID: 11400000, guid: 989b9c8e4c7a8c04089504bc6d9952f8, type: 2}
+  _combatCatalog: {fileID: 11400000, guid: 2d31c99b8c444f32b546f6ebfc1ea178, type: 2}
 --- !u!1 &5835795933792426227
 GameObject:
   m_ObjectHideFlags: 0

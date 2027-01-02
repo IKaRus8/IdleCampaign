@@ -1,6 +1,9 @@
 {
     "name": "IdleCampaign.Tests.EditMode",
     "references": [
+        "Combat",
+        "Core.ModifierSystem",
+        "Core.EffectSystem",
         "GameLogic",
         "GameLogic.Interfaces",
         "UnityEngine.TestRunner",

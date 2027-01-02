@@ -5,7 +5,7 @@ namespace GameLogic.Interfaces
 {
     public interface ISquadUnitsProvider
     {
-        List<IUnit> Units { get; set; }
+        IReadOnlyList<IUnit> Units { get; }
         IUnit NearestUnitToEnemyZAxis { get; }
         bool TryAddUnit(IUnit unit);
         void RemoveDeadUnits();

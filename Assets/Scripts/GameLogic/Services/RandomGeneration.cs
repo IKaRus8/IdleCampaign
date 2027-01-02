@@ -1,19 +1,13 @@
-﻿using GameLogic.Interfaces;
 using System;
 
 namespace GameLogic.Services
 {
-    public class RandomGeneration
+    public sealed class RandomGeneration
     {
-        Random rnd = new Random();
-        public bool IsRandomEventSuccessful(float chance)
-        {
-            var pick = rnd.Next(101);
-            if(pick <= chance)
-            {
-                return true;
-            }
-            return false;
-        }
+        private readonly Random _random;
+
+        public RandomGeneration(Random random) => _random = random;
+
+        public bool IsRandomEventSuccessful(int chance) => _random.Next(100) < chance;
     }
 }
