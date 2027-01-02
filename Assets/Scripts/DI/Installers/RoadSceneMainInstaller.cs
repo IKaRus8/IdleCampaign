@@ -19,15 +19,12 @@ namespace DI.Installers
         [SerializeField]
         private SegmentContainer segmentContainer;
         [SerializeField]
-        private EnemyOptions enemyOptions;
-        [SerializeField]
         private UnitOptions unitOptions;
 
         public override void InstallBindings()
         {
             Container.Bind<ISegmentContainer>().FromInstance(segmentContainer).AsSingle();
-            Container.Bind<IEnemyOptions>().FromInstance(enemyOptions).AsSingle();
-            Container.Bind<IUnitOptions>().FromInstance(unitOptions).AsSingle();
+            Container.BindInterfacesTo<RoadCombatOptions>().AsSingle().WithArguments(unitOptions.SquadRigidbody);
 
             Container.Bind<ISquadUnitsProvider>().To<SquadUnitsProvider>().AsSingle();
             Container.Bind<IEnemySquadsProvider>().To<EnemySquadsProvider>().AsSingle();
@@ -41,6 +38,7 @@ namespace DI.Installers
             Container.Bind<IEnemyFactory>().To<EnemyFactory>().AsSingle().WithArguments(uiContainer.EnemiesParent);
             Container.Bind<IEnemySpawner>().To<EnemySpawner>().AsSingle();
             Container.BindInterfacesAndSelfTo<EnemyManager>().AsSingle();
+            Container.Bind<System.Random>().FromInstance(new System.Random()).AsSingle();
             Container.Bind<RandomGeneration>().AsSingle();
 
             Container.Bind<ISquadEnemyStateManager>().To<SquadEnemyStateManager>().AsSingle();

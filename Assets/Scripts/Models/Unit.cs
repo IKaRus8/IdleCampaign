@@ -1,4 +1,5 @@
-﻿using Data.Enums;
+using Combat;
+using Data.Enums;
 using Models.Interfaces;
 using UnityEngine;
 using UnityEngine.AI;
@@ -7,60 +8,44 @@ namespace Models
 {
     public class Unit : IUnit
     {
-        private IEnemy targetToPursue;
+        private readonly FighterPresentation _view;
+        private IEnemy _targetToPursue;
+
+        public Fighter Fighter { get; }
+        public GameState UnitState { get; set; } = GameState.Idle;
+        public GameObject UnitObject => _view.Instance;
+        public bool IsAttacking { get; set; }
+        public bool IsDead => Fighter.IsDead;
+        public float CurrentHealth => Fighter.CurrentHealth;
+        public float MaxHealth => Fighter.Stats.MaxHealth;
+        public float Damage => Fighter.Damage;
+        public float TimeBetweenAttack => Fighter.Stats.AttackInterval;
+        public NavMeshAgent Agent { get; }
+        public Vector3 UnitPosition => UnitObject != null ? UnitObject.transform.position : Vector3.zero;
 
         public IEnemy TargetToPursue
         {
             get
             {
-                if (targetToPursue == null)
-                {
-                    return null;
-                }
-                if (targetToPursue.IsDead)
-                {
-                    targetToPursue = null;
-                    return null;
-                }
-                return targetToPursue;
+                if (IsDead || _targetToPursue?.IsDead == true || _targetToPursue?.EnemyObject == null)
+                    _targetToPursue = null;
+
+                return _targetToPursue;
             }
-            set { targetToPursue = value; }
+            set => _targetToPursue = value;
         }
-        public GameState UnitState { get; set; }
-        public GameObject UnitObject { get; set; }
-        public bool IsAttacking { get; set; }
-        public bool IsDead { get; set; }
-        public float CurrentHealth { get; private set; }
-        public NavMeshAgent Agent => UnitObject.GetComponent<NavMeshAgent>();
-        public Vector3 UnitPosition => UnitObject.transform.position;
 
-        public float MaxHealth { get; }
-        public float Damage { get; }
-
-		public float TimeBetweenAttack { get; }
-
-		public Unit(GameObject unitObject)
+        public Unit(GameObject unitObject, FighterStats stats)
         {
-            UnitObject = unitObject;
-            UnitState = GameState.Idle;
-            IsDead = false;
+            Fighter = new Fighter(stats);
+            _view = new FighterPresentation(unitObject);
+            Agent = unitObject.GetComponent<NavMeshAgent>();
+        }
 
-            MaxHealth = 100f;
-			CurrentHealth = MaxHealth;
-            TimeBetweenAttack = 2f;
-            Damage = 10f;
-		}
-
-        public void TakeDamage(float damageAmount)
+        void ICombatant.ReleaseDefeatedView()
         {
-            CurrentHealth -= damageAmount;
-            if (CurrentHealth <= 0)
-            {
-                CurrentHealth = 0;
-                IsDead = true;
-                GameObject.Destroy(UnitObject);
-                UnitObject = null;
-            }
+            if (IsDead)
+                _view.Release();
         }
     }
 }

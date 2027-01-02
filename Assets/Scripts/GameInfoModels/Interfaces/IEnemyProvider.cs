@@ -1,15 +1,12 @@
-using Models.Interfaces;
 using System.Collections.Generic;
-using UnityEngine;
+using Models.Interfaces;
 
 namespace GameInfoModels.Interfaces
 {
     public interface IEnemyProvider
     {
-        List<IEnemy> Enemies { get; }
-        bool IsEnemyNotExist { get; }
-		IEnemy NearestEnemyToUnitZAxis { get; }
-
-		void RemoveDeadEnemies();
+        IReadOnlyList<IEnemy> Enemies { get; }
+        IEnemy NearestEnemyToUnitZAxis { get; }
+        void RemoveDeadEnemies();
     }
 }

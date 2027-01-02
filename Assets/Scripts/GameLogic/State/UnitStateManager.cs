@@ -1,4 +1,5 @@
-﻿using Data.Enums;
+using Combat;
+using Data.Enums;
 using GameInfoModels.Interfaces;
 using Models;
 using Models.Interfaces;
@@ -17,7 +18,7 @@ namespace GameLogic.State
 
 		private Dictionary<GameState, UnitBaseState> _allStates;
 
-		public UnitStateManager(IEnemySquadsProvider enemySquadsProvider, float unitAttackRadius, float chaseRadius)
+		public UnitStateManager(IEnemySquadsProvider enemySquadsProvider, float unitAttackRadius, float chaseRadius, DeathNotifications deaths)
 		{
 			_enemySquadsProvider = enemySquadsProvider;
 			_chaseRadius = chaseRadius;
@@ -28,11 +29,14 @@ namespace GameLogic.State
 				{GameState.Idle, new UnitIdleState()},
 				{GameState.Walk, new UnitWalkState()},
 				{GameState.Chase, new UnitChaseState()},
-				{GameState.Attack, new UnitAttackState()}
+				{GameState.Attack, new UnitAttackState(deaths)}
 			};
 		}
 		public void UnitState(IUnit unit)
 		{
+			if (unit.IsDead || unit.UnitObject == null)
+				return;
+
 			switch (unit.UnitState)
 			{
 				case GameState.Idle:
@@ -109,9 +113,13 @@ namespace GameLogic.State
 			float nearestDistance = Mathf.Infinity;
 			var unitPos = unit.transform.position;
 
-			foreach (IEnemy enemy in _enemySquadsProvider.EnemySquads[0].Enemies)
+			var squads = _enemySquadsProvider.EnemySquads;
+			if (squads.Count == 0)
+				return null;
+
+			foreach (IEnemy enemy in squads[0].Enemies)
 			{
-				if (enemy.IsDead)
+				if (enemy.IsDead || enemy.EnemyObject == null)
 				{
 					continue;
 				}

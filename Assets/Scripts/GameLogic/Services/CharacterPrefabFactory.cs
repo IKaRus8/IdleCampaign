@@ -18,8 +18,16 @@ namespace GameLogic.Services
             _resources = resources;
         }
 
+        internal async UniTask ValidateAsync(string key, CancellationToken token, bool requireRigidbody)
+        {
+            using var lifetime = new Lifetime();
+            var prefab = await LoadPrefabAsync(key, lifetime, token);
+            RequireAgent(prefab, key, requireRigidbody);
+        }
+
         public async UniTask<GameObject> InstantiateAsync(string key, Transform parent,
-            CancellationToken cancellationToken, Func<NavMeshAgent, Pose> getWorldPose = null)
+            CancellationToken cancellationToken, Func<NavMeshAgent, Pose> getWorldPose = null,
+            bool requireRigidbody = false)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (parent == null)
@@ -28,28 +36,16 @@ namespace GameLogic.Services
             using var request = CancellationTokenSource.CreateLinkedTokenSource(
                 cancellationToken, parent.GetCancellationTokenOnDestroy());
             var token = request.Token;
-            token.ThrowIfCancellationRequested();
-
             var lifetime = new Lifetime();
             GameObject clone = null;
             try
             {
-                GameObject prefab;
-                using (token.Register(lifetime.Dispose))
-                {
-                    prefab = await _resources.LoadAsync<GameObject>(key, lifetime);
-                }
-
-                token.ThrowIfCancellationRequested();
+                var prefab = await LoadPrefabAsync(key, lifetime, token);
                 if (parent == null || !parent.gameObject.scene.isLoaded)
                     throw new OperationCanceledException($"The spawn scene for {key} has been unloaded.");
                 if (!parent.gameObject.activeInHierarchy)
                     throw new InvalidOperationException($"The spawn parent for {key} is inactive.");
-                if (prefab == null || !prefab.activeSelf || !prefab.TryGetComponent<NavMeshAgent>(out var agent)
-                    || !agent.enabled)
-                {
-                    throw new InvalidOperationException($"{key} requires an active prefab with an enabled NavMeshAgent.");
-                }
+                var agent = RequireAgent(prefab, key, requireRigidbody);
 
                 if (getWorldPose == null)
                 {
@@ -81,6 +77,31 @@ namespace GameLogic.Services
             {
                 lifetime?.Dispose();
             }
+        }
+
+        private async UniTask<GameObject> LoadPrefabAsync(string key, Lifetime lifetime, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            GameObject prefab;
+            using (token.Register(lifetime.Dispose))
+                prefab = await _resources.LoadAsync<GameObject>(key, lifetime);
+
+            token.ThrowIfCancellationRequested();
+            return prefab;
+        }
+
+        private static NavMeshAgent RequireAgent(GameObject prefab, string key, bool requireRigidbody)
+        {
+            if (prefab == null || !prefab.activeSelf || !prefab.TryGetComponent<NavMeshAgent>(out var agent)
+                || !agent.enabled)
+            {
+                throw new InvalidOperationException($"{key} requires an active prefab with an enabled NavMeshAgent.");
+            }
+
+            if (requireRigidbody && !prefab.TryGetComponent<Rigidbody>(out _))
+                throw new InvalidOperationException($"{key} requires a Rigidbody.");
+
+            return agent;
         }
     }
 }

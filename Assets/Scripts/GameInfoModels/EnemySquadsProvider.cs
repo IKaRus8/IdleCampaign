@@ -7,23 +7,31 @@ namespace GameInfoModels
 {
     public class EnemySquadsProvider : IEnemySquadsProvider
     {
-        public List<IEnemyProvider> EnemySquads { get; set; } = new();
+        private readonly List<IEnemyProvider> _squads = new();
+
+        public IReadOnlyList<IEnemyProvider> EnemySquads { get; }
+
+        public EnemySquadsProvider() => EnemySquads = _squads.AsReadOnly();
 
         public bool TryAddSquad(IEnemy enemy)
         {
             if (enemy == null || enemy.IsDead || enemy.EnemyObject == null
-                || EnemySquads.Any(squad => squad.Enemies.Contains(enemy)))
+                || _squads.Any(squad => squad.Enemies.Contains(enemy)))
                 return false;
 
-            var squad = new EnemyProvider();
-            squad.Enemies.Add(enemy);
-            EnemySquads.Add(squad);
+            _squads.Add(new EnemyProvider(enemy));
             return true;
         }
 
-        public void RemoveSquadEnemy(IEnemyProvider enemyProvider)
+        public void RemoveDeadEnemies()
         {
-            EnemySquads.Remove(enemyProvider);
+            for (int i = _squads.Count - 1; i >= 0; i--)
+            {
+                var squad = _squads[i];
+                squad.RemoveDeadEnemies();
+                if (squad.Enemies.Count == 0)
+                    _squads.RemoveAt(i);
+            }
         }
     }
 }

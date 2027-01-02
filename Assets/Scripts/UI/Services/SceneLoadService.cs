@@ -22,6 +22,7 @@ namespace UI.Services
         private const string RoadFailure = "Could not load the road.";
         private const string FighterFailure = "Could not prepare your fighter.";
         private const string ChapterFailure = "Could not load the chapter settings.";
+        private const string CombatFailure = "Could not load the combat settings.";
 
         private enum Destination
         {
@@ -43,6 +44,7 @@ namespace UI.Services
 
         private readonly BootInitialization _boot;
         private readonly IChapterCatalogSource _chapters;
+        private readonly ICombatCatalogSource _combat;
         private readonly ISceneTransport _transport;
         private readonly SceneContextRegistry _contexts;
         private Transition _active;
@@ -51,11 +53,12 @@ namespace UI.Services
         private Exception _lastInitializationFailure;
         private int _publishing;
 
-        public SceneLoadService(BootInitialization boot, IChapterCatalogSource chapters,
+        public SceneLoadService(BootInitialization boot, IChapterCatalogSource chapters, ICombatCatalogSource combat,
             ISceneTransport transport, SceneContextRegistry contexts)
         {
             _boot = boot;
             _chapters = chapters;
+            _combat = combat;
             _transport = transport;
             _contexts = contexts;
         }
@@ -140,7 +143,9 @@ namespace UI.Services
                 if (loadRoad)
                 {
                     failureReason = ChapterFailure;
-                    var spec = new RunSpec(transition.Id, _chapters.CreateSnapshot());
+                    var chapters = _chapters.CreateSnapshot();
+                    failureReason = CombatFailure;
+                    var spec = new RunSpec(transition.Id, chapters, _combat.CreateSnapshot());
                     cancellation.ThrowIfCancellationRequested();
 
                     failureReason = RoadFailure;

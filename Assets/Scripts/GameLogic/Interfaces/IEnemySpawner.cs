@@ -7,6 +7,6 @@ namespace GameLogic.Interfaces
 {
     public interface IEnemySpawner
     {
-        UniTask<IEnemy> Spawn(Vector3 enemyPosition, string enemyKey, CancellationToken cancellationToken);
+        UniTask<IEnemy> Spawn(Vector3 enemyPosition, CombatCatalogSnapshot combat, CancellationToken cancellationToken);
     }
 }

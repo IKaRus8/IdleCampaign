@@ -10,6 +10,7 @@ namespace GameLogic.Services
     public sealed class RunSession : IRoadRunEntry, IDisposable
     {
         private readonly SceneLoader _loader;
+        private readonly CharacterPrefabFactory _characters;
         private readonly LazyInject<EnemyManager> _enemies;
         private readonly CancellationTokenSource _sceneEnd = new();
 
@@ -18,13 +19,16 @@ namespace GameLogic.Services
         private IUnit _preparedPlayer;
         private bool _disposed;
 
-        public RunSession(SceneLoader loader, LazyInject<EnemyManager> enemies)
+        public RunSession(SceneLoader loader, CharacterPrefabFactory characters, LazyInject<EnemyManager> enemies)
         {
             _loader = loader;
+            _characters = characters;
             _enemies = enemies;
         }
 
         public bool IsActive { get; private set; }
+        internal CombatCatalogSnapshot Combat => _spec?.Combat
+            ?? throw new InvalidOperationException("The road has no run configuration.");
 
         public async UniTask PrepareAsync(RunSpec spec, CancellationToken token)
         {
@@ -36,6 +40,8 @@ namespace GameLogic.Services
             _spec = spec ?? throw new ArgumentNullException(nameof(spec));
             _attemptToken = token;
             using var preparation = CancellationTokenSource.CreateLinkedTokenSource(token, _sceneEnd.Token);
+            var enemy = spec.Combat.Enemy;
+            await _characters.ValidateAsync(enemy.PrefabKey, preparation.Token, requireRigidbody: true);
             _preparedPlayer = await _loader.LoadPlayerAsync(spec, preparation.Token);
         }
 
@@ -54,7 +60,7 @@ namespace GameLogic.Services
 
             var enemies = _enemies.Value;
             IsActive = true;
-            enemies.StartSpawning();
+            enemies.StartSpawning(Combat);
             return true;
         }
 

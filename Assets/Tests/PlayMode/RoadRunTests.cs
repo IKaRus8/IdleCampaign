@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Linq;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Core.Events.Interfaces;
@@ -12,7 +11,6 @@ using Data.Enums;
 using GameInfoModels.Interfaces;
 using GameLogic.Controllers;
 using GameLogic.Interfaces;
-using GameLogic.Services;
 using Models;
 using Models.Interfaces;
 using NUnit.Framework;
@@ -44,12 +42,12 @@ namespace IdleCampaign.Tests.PlayMode
 
             public override int Next(int maxValue)
             {
-                if (maxValue != 101)
+                if (maxValue != 100)
                     throw new InvalidOperationException($"Unexpected roll range [0, {maxValue})");
 
                 Count++;
-                // The current game includes 80 in a successful roll. Later segments stay clear.
-                return _firstSucceeds && Count == 1 ? 80 : 81;
+                // The first successful roll is the last below 80. Later segments stay clear.
+                return _firstSucceeds && Count == 1 ? 79 : 80;
             }
         }
 
@@ -419,8 +417,24 @@ namespace IdleCampaign.Tests.PlayMode
             yield return Click(root, "HomeTab");
             AssertTab(root, "Home");
 
-            yield return Click(root, "PlayButton");
-            yield return WaitFor(() => SceneManager.GetActiveScene().name == "RoadScene", "Play to load RoadScene");
+            Action<DiContainer> installRolls = null;
+            if (rolls != null)
+            {
+                Assert.That(SceneContext.ExtraBindingsLateInstallMethod, Is.Null);
+                installRolls = container => container.Rebind<System.Random>().FromInstance(rolls);
+                SceneContext.ExtraBindingsLateInstallMethod = installRolls;
+            }
+
+            try
+            {
+                yield return Click(root, "PlayButton");
+                yield return WaitFor(() => SceneManager.GetActiveScene().name == "RoadScene", "Play to load RoadScene");
+            }
+            finally
+            {
+                if (SceneContext.ExtraBindingsLateInstallMethod == installRolls)
+                    SceneContext.ExtraBindingsLateInstallMethod = null;
+            }
             var roots = SceneManager.GetActiveScene().GetRootGameObjects();
             var container = roots.Select(rootObject => rootObject.GetComponent<SceneContext>())
                 .Single(context => context != null).Container;
@@ -428,10 +442,7 @@ namespace IdleCampaign.Tests.PlayMode
                 .Single();
             _road = container.Resolve<ISegmentContainer>();
             if (rolls != null)
-            {
-                Assert.That(_road.EdgeSegmentPos.Value, Is.Zero, "The fixture needs to control the first encounter roll.");
-                SetEncounterRolls(container.Resolve<RandomGeneration>(), rolls);
-            }
+                Assert.That(container.Resolve<System.Random>(), Is.SameAs(rolls));
 
             var units = container.Resolve<ISquadUnitsProvider>();
             _options = container.Resolve<IUnitOptions>();
@@ -451,19 +462,6 @@ namespace IdleCampaign.Tests.PlayMode
             Assert.That(_road.EdgeSegmentPos.Value, Is.Zero);
             Assert.That(_enemies.EnemySquads, Is.Empty);
             Debug.Log("Boot -> Home -> Squad -> Home -> Play -> RoadScene, DogPBR marching after the road transition completed");
-        }
-
-        private static void SetEncounterRolls(RandomGeneration generation, EncounterRolls rolls)
-        {
-            // Replace only the random source of this run's scene singleton before its first roll.
-            var field = typeof(RandomGeneration).GetField("rnd",
-                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
-            Assert.That(field, Is.Not.Null, "The encounter fixture expects a nonpublic RandomGeneration.rnd field.");
-            Assert.That(field.FieldType, Is.EqualTo(typeof(System.Random)), "RandomGeneration.rnd must hold a System.Random.");
-            Assert.That(field.IsInitOnly, Is.False, "RandomGeneration.rnd must be writable by the fixture.");
-            Assert.That(field.GetValue(generation), Is.Not.Null,
-                "RandomGeneration.rnd must be initialized by the game before the fixture replaces it.");
-            field.SetValue(generation, rolls);
         }
 
         private bool AtMarchSpeed()

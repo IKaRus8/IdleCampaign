@@ -2,8 +2,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Text.RegularExpressions;
+using Combat;
 using Core.ResourceLoader;
 using Core.ResourceLoader.Interfaces;
 using Cysharp.Threading.Tasks;
@@ -32,6 +32,7 @@ namespace IdleCampaign.Tests.PlayMode
         private const string Menu = "StartMenuScene";
         private const string Road = "RoadScene";
         private const string Player = "DogPBR";
+        private const string Enemy = "DogPolyart";
         private const string PlayButton = "PlayButton";
         private const string RetryButton = "RetryButton";
         private const string BackButton = "BackToMenuButton";
@@ -56,16 +57,29 @@ namespace IdleCampaign.Tests.PlayMode
                 if (sceneKey == Road && BeforeRoad != null)
                     await BeforeRoad.Task;
 
-                var scene = sceneKey == MissingScene
-                    ? await LoadMissingAsync<Scene>(sceneKey, _production.LoadSingleAsync)
-                    : await _production.LoadSingleAsync(sceneKey);
+                if (sceneKey == MissingScene)
+                    return await LoadMissingAsync<Scene>(sceneKey, _production.LoadSingleAsync);
+                if (sceneKey != Road)
+                    return await _production.LoadSingleAsync(sceneKey);
 
-                if (sceneKey == Road)
+                Assert.That(SceneContext.ExtraBindingsLateInstallMethod, Is.Null);
+                Action<DiContainer> installRolls = container =>
+                    container.Rebind<System.Random>().FromInstance(new RecordingEncounterRolls());
+                SceneContext.ExtraBindingsLateInstallMethod = installRolls;
+                Scene scene;
+                try
                 {
-                    LoadedRoad = scene;
-                    if (AfterRoad != null)
-                        await AfterRoad.Task;
+                    scene = await _production.LoadSingleAsync(sceneKey);
                 }
+                finally
+                {
+                    if (SceneContext.ExtraBindingsLateInstallMethod == installRolls)
+                        SceneContext.ExtraBindingsLateInstallMethod = null;
+                }
+
+                LoadedRoad = scene;
+                if (AfterRoad != null)
+                    await AfterRoad.Task;
 
                 return scene;
             }
@@ -87,12 +101,15 @@ namespace IdleCampaign.Tests.PlayMode
 
             public readonly List<PlayerResponse> Responses = new();
             public bool MissingPlayer;
+            public bool MissingEnemy;
             public int PlayerRequests { get; private set; }
 
             public ControlledPlayerResources(IResourceLoadService production) => _production = production;
 
             async UniTask<T> IResourceLoadService.LoadAsync<T>(string key, ILifetime lifetime)
             {
+                if (key == Enemy && MissingEnemy)
+                    return await LoadMissingAsync<T>(key, missing => _production.LoadAsync<T>(missing, lifetime));
                 if (key != Player)
                     return await _production.LoadAsync<T>(key, lifetime);
 
@@ -143,21 +160,31 @@ namespace IdleCampaign.Tests.PlayMode
             }
         }
 
+        private sealed class ConfigurableCombat : ICombatCatalogSource
+        {
+            private readonly ICombatCatalogSource _production;
+            public CombatCatalogSnapshot Next;
+
+            public ConfigurableCombat(ICombatCatalogSource production) => _production = production;
+            public CombatCatalogSnapshot CreateSnapshot() => Next ?? _production.CreateSnapshot();
+        }
+
         private sealed class RecordingEncounterRolls : System.Random
         {
             public int Count { get; private set; }
 
             public override int Next(int maxValue)
             {
-                Assert.That(maxValue, Is.EqualTo(101));
+                Assert.That(maxValue, Is.EqualTo(100));
                 Count++;
-                return 81;
+                return 99;
             }
         }
 
         private ControlledSceneTransport _transport;
         private ControlledPlayerResources _resources;
         private RecordingChapters _chapters;
+        private ConfigurableCombat _combat;
         private ISceneLoadService _transitions;
         private ProjectContext _project;
         private AsyncOperation _bootLoad;
@@ -267,6 +294,55 @@ namespace IdleCampaign.Tests.PlayMode
             Assert.That(_transport.Requests, Is.EqualTo(new[] { Menu, Road, Road }));
             Assert.That(_resources.PlayerRequests, Is.EqualTo(2));
             AssertSameProject();
+        }
+
+        [UnityTest]
+        public IEnumerator MissingEnemyAddressFailsBeforeCreatingPlayer()
+        {
+            yield return OpenBoot(new ControlledSceneTransport());
+            yield return WaitForMenu();
+            _resources.MissingEnemy = true;
+
+            yield return ClickWhenReady(MenuButton, PlayButton);
+            yield return WaitForFailure(FighterFailure);
+
+            Assert.That(_resources.PlayerRequests, Is.Zero);
+            AssertEmptyRoad(RoadContainer());
+        }
+
+        [UnityTest]
+        public IEnumerator CombatSettingsChangeOnNextPlayOnly()
+        {
+            var heldPlayer = new PlayerResponse();
+            yield return OpenBoot(new ControlledSceneTransport(), heldPlayer);
+            yield return WaitForMenu();
+            var original = _combat.CreateSnapshot();
+            var player = original.Player;
+            var nextPlayer = new CombatantDefinition(player.Id, player.PrefabKey, new FighterStats(135f, 12f, 1.5f),
+                180f, player.SquadAttackRadius, player.AttackRadius);
+            var next = new CombatCatalogSnapshot(nextPlayer, original.Enemy, original.EncounterChance);
+
+            yield return ClickWhenReady(MenuButton, PlayButton);
+            yield return WaitFor(() => heldPlayer.PrefabLoaded, "the first player prefab to be held");
+            _combat.Next = next;
+            heldPlayer.Release.TrySetResult();
+            yield return WaitForRoadReady();
+            AssertPlayerConfiguration(RoadContainer(), player);
+
+            _transitions.LoadMenuSceneAsync().Forget();
+            yield return WaitForMenu();
+            yield return ClickWhenReady(MenuButton, PlayButton);
+            yield return WaitForRoadReady();
+            AssertPlayerConfiguration(RoadContainer(), nextPlayer);
+        }
+
+        private static void AssertPlayerConfiguration(DiContainer road, CombatantDefinition expected)
+        {
+            var fighter = road.Resolve<ISquadUnitsProvider>().Units.Single();
+            Assert.That(fighter.MaxHealth, Is.EqualTo(expected.Stats.MaxHealth));
+            Assert.That(fighter.Damage, Is.EqualTo(expected.Stats.Damage));
+            Assert.That(fighter.TimeBetweenAttack, Is.EqualTo(expected.Stats.AttackInterval));
+            Assert.That(road.Resolve<IUnitOptions>().SquadChaseRadius, Is.EqualTo(expected.ChaseRadius));
         }
 
         [UnityTest]
@@ -396,9 +472,11 @@ namespace IdleCampaign.Tests.PlayMode
                 _resources = new ControlledPlayerResources(container.Resolve<IResourceLoadService>());
                 _resources.Responses.AddRange(responses);
                 _chapters = new RecordingChapters(container.Resolve<IChapterCatalogSource>());
+                _combat = new ConfigurableCombat(container.Resolve<ICombatCatalogSource>());
                 container.Rebind<ISceneTransport>().FromInstance(transport);
                 container.Rebind<IResourceLoadService>().FromInstance(_resources);
                 container.Rebind<IChapterCatalogSource>().FromInstance(_chapters);
+                container.Rebind<ICombatCatalogSource>().FromInstance(_combat);
             }
 
             ProjectContext.PostInstall += InstallBoundaries;
@@ -476,14 +554,9 @@ namespace IdleCampaign.Tests.PlayMode
             Assert.That(segments.EdgeSegmentPos.Value, Is.Zero);
 
             // Exercise the real enemy manager with a segment signal while the attempt is gated.
-            var rolls = new RecordingEncounterRolls();
-            var random = road.Resolve<RandomGeneration>();
-            var field = typeof(RandomGeneration).GetField("rnd", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.That(field, Is.Not.Null);
-            var previous = field.GetValue(random);
+            var rolls = (RecordingEncounterRolls)road.Resolve<System.Random>();
             try
             {
-                field.SetValue(random, rolls);
                 segments.EdgeSegmentPos.Value = 100;
                 double fixedTime = Time.fixedTimeAsDouble;
                 yield return WaitFor(() => Time.fixedTimeAsDouble > fixedTime, "a physics step with loading held");
@@ -498,7 +571,6 @@ namespace IdleCampaign.Tests.PlayMode
             finally
             {
                 segments.EdgeSegmentPos.Value = 0;
-                field.SetValue(random, previous);
             }
         }
 

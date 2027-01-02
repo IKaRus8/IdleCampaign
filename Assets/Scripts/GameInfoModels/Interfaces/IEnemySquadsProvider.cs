@@ -5,8 +5,8 @@ namespace GameInfoModels.Interfaces
 {
     public interface IEnemySquadsProvider
     {
-        List<IEnemyProvider> EnemySquads { get; set; }
+        IReadOnlyList<IEnemyProvider> EnemySquads { get; }
         bool TryAddSquad(IEnemy enemy);
-        void RemoveSquadEnemy(IEnemyProvider enemyProvider);
+        void RemoveDeadEnemies();
     }
 }

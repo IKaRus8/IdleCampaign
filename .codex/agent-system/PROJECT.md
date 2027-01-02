@@ -5,7 +5,7 @@
 ## Требования и границы
 
 - Владелец игры утверждает правила, спорные требования и макеты. Сопоставь запрос с критериями карточки IC и принятой версией макета, если она есть. Оркестратор фиксирует источники и принимает техническое решение по [маршрутам](WORKFLOW.md).
-- В прототипе `Boot` загружает меню, кнопка Play открывает `RoadScene`. Сервисы проекта связывает `ProjectInstaller`, зависимости дороги — `RoadSceneMainInstaller`. Отряд хранит `SquadUnitsProvider`, группы врагов — `EnemySquadsProvider`. Урон применяют `Unit` и `Enemy`. Перед изменениями пройди фактический вызов по [карте Unity](../../.agents/skills/project-engineering/SKILL.md#карта-проекта).
+- В прототипе `Boot` загружает меню, кнопка Play открывает `RoadScene`. Сервисы проекта связывает `ProjectInstaller`, зависимости дороги — `RoadSceneMainInstaller`. Отряд хранит `SquadUnitsProvider`, группы врагов — `EnemySquadsProvider`. Здоровьем и гибелью владеет `Combat.Fighter`. Перед изменениями пройди фактический вызов по [карте Unity](../../.agents/skills/project-engineering/SKILL.md#карта-проекта).
 - Архитектура задаёт направление миграции. На `ca86905` пакет Core из WordArena ещё не подключён. Сверяй поставку с `Packages/manifest.json` и `Packages/packages-lock.json`, привязки и GUID с инсталлерами, сценами, префабами и `.asmdef`. Не переноси в игру исходники Core вместо пакета.
 
 ## Проверки и ресурсы

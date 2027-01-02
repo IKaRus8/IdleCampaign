@@ -13,6 +13,7 @@ namespace DI.Installers
     public class ProjectInstaller : MonoInstaller
     {
         [SerializeField] private ChapterCatalogAsset _chapterCatalog;
+        [SerializeField] private CombatCatalogAsset _combatCatalog;
 
         public override void InstallBindings()
         {
@@ -21,6 +22,7 @@ namespace DI.Installers
             ResourceLoaderInstaller.Install(Container);
             EventBusInstaller.Install(Container);
             Container.Bind<IChapterCatalogSource>().To<ChapterCatalogSource>().AsSingle().WithArguments(_chapterCatalog);
+            Container.Bind<ICombatCatalogSource>().To<CombatCatalogSource>().AsSingle().WithArguments(_combatCatalog);
             Container.Bind<ISceneTransport>().To<AddressableSceneTransport>().AsSingle();
             Container.Bind<ISceneLoadService>().To<SceneLoadService>().AsSingle();
         }
