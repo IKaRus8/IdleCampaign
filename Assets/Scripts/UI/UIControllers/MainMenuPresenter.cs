@@ -1,6 +1,7 @@
 using System;
 using Core.Events.Interfaces;
 using Core.ResourceLoader.Interfaces;
+using Cysharp.Threading.Tasks;
 using UI.Interfaces;
 using UnityEngine;
 
@@ -33,7 +34,7 @@ namespace UI.UIController
 
         public MainMenuTab SelectedTab { get; private set; } = MainMenuTab.Home;
 
-        public void Play() => _sceneLoadService.LoadLevelScene();
+        public void Play() => _sceneLoadService.LoadLevelSceneAsync().Forget();
 
         internal void SubscribeToTabChanges(Action render, ILifetime lifetime)
         {

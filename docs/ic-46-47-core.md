@@ -2,6 +2,8 @@
 
 [Прототип и запуск](../PROJECT.md) · [Архитектура](../ARCHITECTURE.md) · [Версия пакета и зависимости](ic-45-core.md)
 
+Ниже зафиксированы ресурсы и привязки UI на момент IC-46 и IC-47. Текущих владельцев запуска бойца и проектную панель ошибки, отмены и повтора описывает [IC-10](ic-10-loading.md).
+
 ## Владение ресурсом персонажа
 
 [ProjectInstaller](../Assets/Scripts/DI/Installers/ProjectInstaller.cs) подключает загрузчик ресурсов и шину событий Core в контексте приложения. [AddressablesManager](../Assets/Scripts/UI/Services/AddressablesManager.cs) отвечает за готовность каталога в Boot и освобождает дескриптор инициализации. Переходы между сценами выполняет [SceneLoadService](../Assets/Scripts/UI/Services/SceneLoadService.cs). Создание обоих персонажей идёт через `Core.ResourceLoader.Interfaces.IResourceLoadService.LoadAsync<GameObject>` и одну сценическую [CharacterPrefabFactory](../Assets/Scripts/GameLogic/Services/CharacterPrefabFactory.cs). Core загружает ассет, игровая фабрика создаёт его копию через `Object.Instantiate`.

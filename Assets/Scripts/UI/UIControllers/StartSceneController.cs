@@ -1,40 +1,40 @@
-using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using UI.Interfaces;
-using UI.Services;
 using UnityEngine;
 using Zenject;
 
 public class StartSceneController : MonoBehaviour
 {
-    [Inject] private BootInitialization _bootInitialization;
     [Inject] private ISceneLoadService _sceneLoadService;
+
+    private bool _started;
+    private CancellationTokenSource _beforeMenuLoad;
 
     private void Start()
     {
-        // SceneKernel registers the boot context before this Start runs.
-        OpenMenuWhenReadyAsync(destroyCancellationToken).Forget();
+        // SceneKernel registers the Boot context before this Start runs.
+        _started = true;
+        RequestMenu();
     }
 
-    private async UniTask OpenMenuWhenReadyAsync(CancellationToken ownerCancellation)
+    private void OnEnable()
     {
-        try
-        {
-            await _bootInitialization.EnsureReadyAsync().AttachExternalCancellation(ownerCancellation);
-        }
-        catch (OperationCanceledException) when (ownerCancellation.IsCancellationRequested)
-        {
-            return;
-        }
-        catch (Exception exception)
-        {
-            if (this != null)
-                Debug.LogException(exception, this);
-            return;
-        }
+        if (_started)
+            RequestMenu();
+    }
 
-        if (this != null && isActiveAndEnabled)
-            _sceneLoadService.LoadMenuScene();
+    private void RequestMenu()
+    {
+        _beforeMenuLoad = new CancellationTokenSource();
+        _sceneLoadService.LoadMenuSceneAsync(_beforeMenuLoad.Token).Forget();
+    }
+
+    private void OnDisable()
+    {
+        var request = _beforeMenuLoad;
+        _beforeMenuLoad = null;
+        request?.Cancel();
+        request?.Dispose();
     }
 }

@@ -1,0 +1,13 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="../UIStyle/RunLoadingOverlay.uss" />
+    <ui:VisualElement name="RunLoadingOverlay" class="run-loading-overlay" focusable="true" tabindex="-1">
+        <ui:VisualElement name="RunLoadingSafeArea" class="run-loading-safe-area">
+            <ui:VisualElement class="run-loading-content">
+                <ui:Label name="RunLoadingMessage" class="run-loading-message" />
+                <ui:Button name="RetryButton" text="Retry" class="run-loading-action" />
+                <ui:Button name="BackToMenuButton" text="Back to menu" class="run-loading-action" />
+                <ui:Button name="CancelButton" text="Cancel" class="run-loading-action" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

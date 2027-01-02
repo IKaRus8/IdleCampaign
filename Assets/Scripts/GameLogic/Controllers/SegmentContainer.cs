@@ -1,9 +1,11 @@
 using GameLogic.Interfaces;
+using GameLogic.Services;
 using System.Collections.Generic;
 using System.Linq;
 using UniRx;
 using Unity.AI.Navigation;
 using UnityEngine;
+using Zenject;
 
 namespace GameLogic.Controllers
 {
@@ -16,9 +18,13 @@ namespace GameLogic.Controllers
         public ReactiveProperty<IRoadController> ActiveRoadRx { get; } = new();
         public ReactiveProperty<float> EdgeSegmentPos { get; } = new();
 
+        private RunSession _run;
         private NavMeshSurface _navMeshSurface;
 
         private IRoadController _edgeSegment;
+
+        [Inject]
+        private void Construct(RunSession run) => _run = run;
 
         private void Awake()
         {
@@ -26,6 +32,9 @@ namespace GameLogic.Controllers
         }
         private void Update()
         {
+            if (!_run.IsActive)
+                return;
+
             var currentSegment = _roads.FirstOrDefault(r => r.IsActive);
 
             if (currentSegment != null && !ReferenceEquals(currentSegment, ActiveRoadRx.Value))

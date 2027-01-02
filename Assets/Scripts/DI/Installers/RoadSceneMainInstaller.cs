@@ -1,3 +1,4 @@
+using System;
 using GameInfoModels;
 using GameInfoModels.Interfaces;
 using GameLogic.Controllers;
@@ -32,12 +33,14 @@ namespace DI.Installers
             Container.Bind<IEnemySquadsProvider>().To<EnemySquadsProvider>().AsSingle();
 
             Container.Bind<CharacterPrefabFactory>().AsSingle();
-            Container.BindInterfacesTo<SceneLoader>().AsSingle().WithArguments(uiContainer.PlayerParent);
+            Container.Bind<SceneLoader>().AsSingle().WithArguments(uiContainer.PlayerParent);
+            Container.Bind(typeof(RunSession), typeof(IDisposable)).To<RunSession>().AsSingle();
+            Container.Bind<IRoadRunEntry>().To<RunSession>().FromResolve().WhenInjectedInto<RoadLoadingState>();
             Container.BindInterfacesAndSelfTo<RoadLoadingState>().AsSingle();
             Container.BindDisposableExecutionOrder<RoadLoadingState>(1);
             Container.Bind<IEnemyFactory>().To<EnemyFactory>().AsSingle().WithArguments(uiContainer.EnemiesParent);
             Container.Bind<IEnemySpawner>().To<EnemySpawner>().AsSingle();
-            Container.BindInterfacesTo<EnemyManager>().AsSingle().NonLazy();
+            Container.BindInterfacesAndSelfTo<EnemyManager>().AsSingle();
             Container.Bind<RandomGeneration>().AsSingle();
 
             Container.Bind<ISquadEnemyStateManager>().To<SquadEnemyStateManager>().AsSingle();

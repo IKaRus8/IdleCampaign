@@ -2,6 +2,7 @@ using System;
 using Core.ResourceLoader;
 using Core.ScreenManager.Interfaces;
 using Cysharp.Threading.Tasks;
+using UI.Interfaces;
 using UI.UIController;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -15,19 +16,37 @@ public class MainMenuController : MonoBehaviour
     private TabbedMenuController _tabs;
     private MainMenuPresenter _presenter;
     private IScreenManager _screenManager;
+    private ISceneLoadService _sceneLoads;
     private Lifetime _binding;
     private IDisposable _inputRegistration;
+    private IDisposable _transitionInputBlock;
+    private bool _started;
+    private bool _updatingTransitionInput;
     private bool _rebinding;
     private bool _panelRetryScheduled;
 
     [Inject]
-    private void Construct(MainMenuPresenter presenter, IScreenManager screenManager)
+    private void Construct(MainMenuPresenter presenter, IScreenManager screenManager,
+        ISceneLoadService sceneLoads)
     {
         _presenter = presenter;
         _screenManager = screenManager;
+        _sceneLoads = sceneLoads;
     }
 
-    private void OnEnable() => RebindDocument();
+    private void OnEnable()
+    {
+        _sceneLoads.Changed += OnTransitionChanged;
+        UpdateTransitionInput();
+        RebindDocument();
+    }
+
+    private void Start()
+    {
+        // ScreensContainer creates the input barrier in Awake.
+        _started = true;
+        UpdateTransitionInput();
+    }
 
     // A UIDocument can recreate its tree while this controller stays enabled.
     private void Update()
@@ -37,7 +56,51 @@ public class MainMenuController : MonoBehaviour
             SchedulePanelRetry();
     }
 
-    private void OnDisable() => UnbindDocument();
+    private void OnDisable()
+    {
+        _sceneLoads.Changed -= OnTransitionChanged;
+        UnbindDocument();
+        ReleaseTransitionInput();
+    }
+
+    private void OnTransitionChanged(SceneTransitionSnapshot _) => UpdateTransitionInput();
+
+    private void UpdateTransitionInput()
+    {
+        if (!_started || !isActiveAndEnabled || _updatingTransitionInput)
+            return;
+
+        if (_sceneLoads.Current.Phase == SceneTransitionPhase.Idle)
+        {
+            ReleaseTransitionInput();
+            return;
+        }
+
+        if (_transitionInputBlock != null)
+            return;
+
+        _updatingTransitionInput = true;
+        try
+        {
+            var block = _screenManager.AcquireInputBlock();
+            // Clearing focus can synchronously disable the controller.
+            if (isActiveAndEnabled && _sceneLoads.Current.Phase != SceneTransitionPhase.Idle)
+                _transitionInputBlock = block;
+            else
+                block.Dispose();
+        }
+        finally
+        {
+            _updatingTransitionInput = false;
+        }
+    }
+
+    private void ReleaseTransitionInput()
+    {
+        var block = _transitionInputBlock;
+        _transitionInputBlock = null;
+        block?.Dispose();
+    }
 
     private void SchedulePanelRetry()
     {

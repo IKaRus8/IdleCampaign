@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Core.Events.Interfaces;
 using Core.ResourceLoader;
 using Core.ResourceLoader.Interfaces;
@@ -13,6 +14,8 @@ using UI.Interfaces;
 using UI.Services;
 using UniRx;
 using UnityEngine;
+using UnityEngine.AddressableAssets;
+using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -23,21 +26,27 @@ namespace IdleCampaign.Tests.PlayMode
 {
     public class RoadLoadingUiTests
     {
-        private sealed class ControlledInitialization : IAsyncInitialization
+        private sealed class ControlledPlayerResources : ResourcesLoadService, IResourceLoadService
         {
+            private readonly IResourceLoadService _production;
             private readonly UniTaskCompletionSource _completion = new();
 
-            public ControlledInitialization()
+            public ControlledPlayerResources(IResourceLoadService production) => _production = production;
+
+            public int Attempts { get; private set; }
+
+            async UniTask<T> IResourceLoadService.LoadAsync<T>(string key, ILifetime lifetime)
             {
-                Initialization = UniTask.Lazy(() =>
+                if (key == "DogPBR")
                 {
                     Attempts++;
-                    return _completion.Task;
-                });
+                    await _completion.Task;
+                }
+
+                return await _production.LoadAsync<T>(key, lifetime);
             }
 
-            public AsyncLazy Initialization { get; }
-            public int Attempts { get; private set; }
+            public void CancelPending() => _completion.TrySetCanceled();
 
             public void Finish(RoadLoadingStatus outcome)
             {
@@ -78,7 +87,11 @@ namespace IdleCampaign.Tests.PlayMode
         }
 
         private Lifetime _observers;
-        private ControlledInitialization _initialization;
+        private ControlledPlayerResources _resources;
+        private IRoadRunEntry _entry;
+        private RoadLoadingState _loading;
+        private UniTask _preparation;
+        private Guid _attemptId;
         private RecordingEventBus _viewEvents;
         private InitGameSceneController _view;
         private VisualElement _inputProbe;
@@ -106,8 +119,8 @@ namespace IdleCampaign.Tests.PlayMode
                 disableViewBeforeStart: true);
 
             Assert.That(_view.enabled, Is.False);
-            Assert.That(_initialization.Attempts, Is.EqualTo(1));
-            _initialization.Finish(RoadLoadingStatus.Ready);
+            Assert.That(_resources.Attempts, Is.EqualTo(1));
+            yield return FinishPreparation(RoadLoadingStatus.Ready);
             yield return WaitFor(() => state != null, "the road initialization outcome with a disabled view");
             Assert.That(state.Status, Is.EqualTo(RoadLoadingStatus.Ready));
             Assert.That(_viewEvents.ViewDeliveries, Is.Zero);
@@ -116,7 +129,7 @@ namespace IdleCampaign.Tests.PlayMode
             _view.enabled = true;
             yield return null; // The initially disabled view binds for the first time in Start.
             AssertLoading(loading: false);
-            Assert.That(_initialization.Attempts, Is.EqualTo(1));
+            Assert.That(_resources.Attempts, Is.EqualTo(1));
         }
 
         [UnityTest]
@@ -128,18 +141,18 @@ namespace IdleCampaign.Tests.PlayMode
             AssertLoading(loading: false);
             _view.enabled = true;
             AssertLoading(loading: true);
-            Assert.That(_initialization.Attempts, Is.EqualTo(1));
+            Assert.That(_resources.Attempts, Is.EqualTo(1));
 
             _view.enabled = false;
             AssertLoading(loading: false);
-            _initialization.Finish(RoadLoadingStatus.Ready);
+            yield return FinishPreparation(RoadLoadingStatus.Ready);
 
             yield return WaitFor(() => state != null, "the road loading outcome while the view is closed");
             Assert.That(state?.Status, Is.EqualTo(RoadLoadingStatus.Ready));
             Assert.That(_viewEvents.ViewDeliveries, Is.Zero);
             _view.enabled = true;
             AssertLoading(loading: false);
-            Assert.That(_initialization.Attempts, Is.EqualTo(1));
+            Assert.That(_resources.Attempts, Is.EqualTo(1));
         }
 
         [UnityTest]
@@ -157,7 +170,7 @@ namespace IdleCampaign.Tests.PlayMode
                 inputEnabledDuringPublish = _inputProbe.enabledSelf;
             }, _observers));
 
-            _initialization.Finish(RoadLoadingStatus.Ready);
+            yield return FinishPreparation(RoadLoadingStatus.Ready);
 
             yield return WaitFor(() => statusDuringPublish.HasValue, "the synchronous road loading notification");
             Assert.That(statusDuringPublish, Is.EqualTo(RoadLoadingStatus.Ready));
@@ -178,7 +191,7 @@ namespace IdleCampaign.Tests.PlayMode
             }, _observers));
 
             LogAssert.Expect(LogType.Exception, new Regex("InvalidOperationException: Controlled road loading subscriber failure"));
-            _initialization.Finish(RoadLoadingStatus.Ready);
+            yield return FinishPreparation(RoadLoadingStatus.Ready);
             yield return WaitFor(() => !_view.LoadPanel.activeSelf, "the panel to observe completion directly");
 
             Assert.That(committedState?.Status, Is.EqualTo(RoadLoadingStatus.Ready));
@@ -190,15 +203,12 @@ namespace IdleCampaign.Tests.PlayMode
         {
             RoadLoadingState state = null;
             yield return OpenRoad(bus => bus.Subscribe<RoadLoadingChanged>(change => state = change.State, _observers));
-            if (outcome == RoadLoadingStatus.Failed)
-                LogAssert.Expect(LogType.Exception, new Regex("InvalidOperationException: Controlled road initialization failure"));
-
-            _initialization.Finish(outcome);
+            yield return FinishPreparation(outcome);
             yield return WaitFor(() => !_view.LoadPanel.activeSelf, "the loading panel to close");
 
             Assert.That(state?.Status, Is.EqualTo(outcome));
             Assert.That(_viewEvents.ViewDeliveries, Is.EqualTo(1));
-            Assert.That(_initialization.Attempts, Is.EqualTo(1));
+            Assert.That(_resources.Attempts, Is.EqualTo(1));
             AssertLoading(loading: false);
         }
 
@@ -209,18 +219,26 @@ namespace IdleCampaign.Tests.PlayMode
             _observers = new Lifetime();
             _started = true;
             SceneManager.LoadSceneAsync("Boot", LoadSceneMode.Single);
-            yield return WaitFor(() => SceneManager.GetActiveScene().name == "StartMenuScene", "Boot to open menu");
+            yield return WaitFor(() => ProjectContext.HasInstance, "Boot to create the project context");
 
             var project = ProjectContext.Instance.Container;
+            var scenes = project.Resolve<ISceneLoadService>();
+            yield return WaitFor(() => scenes.Current.Phase == SceneTransitionPhase.Failed ||
+                (scenes.Current.Phase == SceneTransitionPhase.Idle && SceneManager.GetActiveScene().name == "StartMenuScene"),
+                "the project to finish loading StartMenuScene");
+            Assert.That(scenes.Current.Phase, Is.EqualTo(SceneTransitionPhase.Idle), scenes.Current.Reason);
+
             var bus = project.Resolve<IEventBus>();
             arrange(bus);
             _viewEvents = new RecordingEventBus(bus);
-            _initialization = new ControlledInitialization();
+            _resources = new ControlledPlayerResources(project.Resolve<IResourceLoadService>());
+            var spec = new RunSpec(Guid.NewGuid(), project.Resolve<IChapterCatalogSource>().CreateSnapshot());
+            _attemptId = spec.AttemptId;
 
             Assert.That(SceneContext.ExtraBindingsLateInstallMethod, Is.Null);
             Action<DiContainer> installFixture = container =>
             {
-                container.Rebind<IAsyncInitialization>().FromInstance(_initialization);
+                container.Bind<IResourceLoadService>().FromInstance(_resources);
                 container.Bind<IEventBus>().FromInstance(_viewEvents);
                 if (disableViewBeforeStart)
                     Object.FindAnyObjectByType<InitGameSceneController>().enabled = false;
@@ -228,8 +246,16 @@ namespace IdleCampaign.Tests.PlayMode
             SceneContext.ExtraBindingsLateInstallMethod = installFixture;
             try
             {
-                project.Resolve<ISceneLoadService>().LoadLevelScene();
-                yield return WaitFor(() => SceneManager.GetActiveScene().name == "RoadScene", "RoadScene to activate");
+                var load = Addressables.LoadSceneAsync("RoadScene", LoadSceneMode.Single);
+                yield return load;
+                if (load.Status != AsyncOperationStatus.Succeeded)
+                {
+                    var failure = load.OperationException;
+                    Addressables.Release(load);
+                    Assert.Fail($"Failed to open the road for the loading view: {failure}");
+                }
+
+                Assert.That(SceneManager.GetActiveScene(), Is.EqualTo(load.Result.Scene));
             }
             finally
             {
@@ -239,14 +265,45 @@ namespace IdleCampaign.Tests.PlayMode
 
             _view = Object.FindAnyObjectByType<InitGameSceneController>();
             Assert.That(_view, Is.Not.Null);
-            yield return WaitFor(() => _initialization.Attempts == 1, "the scene to start road initialization");
-            if (!disableViewBeforeStart)
-                yield return WaitFor(() => _view.LoadPanel.activeSelf, "the loading view to bind");
             var road = SceneManager.GetActiveScene().GetRootGameObjects().Select(root => root.GetComponent<SceneContext>())
                 .Single(context => context != null).Container;
+            _entry = road.Resolve<IRoadRunEntry>();
+            _loading = road.Resolve<RoadLoadingState>();
+            _preparation = _entry.PrepareAsync(spec, CancellationToken.None);
+            Assert.That(_entry.TryActivate(_attemptId), Is.False);
+
+            yield return WaitFor(() => _resources.Attempts == 1, "the scene to start road preparation");
+            if (!disableViewBeforeStart)
+                yield return WaitFor(() => _view.LoadPanel.activeSelf, "the loading view to bind");
             _inputProbe = new VisualElement();
             _probeRegistration = road.Resolve<IScreenManager>().RegisterSceneInputRoot(_inputProbe);
             AssertLoading(loading: !disableViewBeforeStart);
+        }
+
+        private IEnumerator FinishPreparation(RoadLoadingStatus outcome)
+        {
+            _resources.Finish(outcome);
+            yield return WaitFor(() => _preparation.Status != UniTaskStatus.Pending, "the road preparation result");
+
+            switch (outcome)
+            {
+                case RoadLoadingStatus.Ready:
+                    _preparation.GetAwaiter().GetResult();
+                    Assert.That(_loading.Status, Is.EqualTo(RoadLoadingStatus.Loading));
+                    Assert.That(_entry.TryActivate(Guid.NewGuid()), Is.False);
+                    Assert.That(_entry.TryActivate(_attemptId), Is.True);
+                    Assert.That(_entry.TryActivate(_attemptId), Is.False);
+                    break;
+                case RoadLoadingStatus.Failed:
+                    Assert.That(() => _preparation.GetAwaiter().GetResult(),
+                        Throws.TypeOf<InvalidOperationException>().With.Message.Contains("Controlled road initialization failure"));
+                    Assert.That(_entry.TryActivate(_attemptId), Is.False);
+                    break;
+                case RoadLoadingStatus.Canceled:
+                    Assert.That(() => _preparation.GetAwaiter().GetResult(), Throws.InstanceOf<OperationCanceledException>());
+                    Assert.That(_entry.TryActivate(_attemptId), Is.False);
+                    break;
+            }
         }
 
         private void AssertLoading(bool loading)
@@ -278,6 +335,8 @@ namespace IdleCampaign.Tests.PlayMode
             var scene = SceneManager.GetActiveScene();
             SceneManager.SetActiveScene(SceneManager.CreateScene(nameof(RoadLoadingUiTests)));
             yield return SceneManager.UnloadSceneAsync(scene);
+            _resources?.CancelPending();
+            _resources?.Dispose();
             if (ProjectContext.HasInstance)
                 Object.Destroy(ProjectContext.Instance.gameObject);
             if (!_hadDispatcher && MainThreadDispatcher.IsInitialized)

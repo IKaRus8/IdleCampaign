@@ -1,5 +1,8 @@
 using System;
 using System.Collections;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Text.RegularExpressions;
 using Core.Initialization.Interfaces;
 using Core.ResourceLoader;
@@ -12,6 +15,7 @@ using UniRx;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 using Zenject;
 using Object = UnityEngine.Object;
 
@@ -49,12 +53,18 @@ namespace IdleCampaign.Tests.PlayMode
             public void Cancel() => _firstAttempt.TrySetCanceled();
         }
 
-        private sealed class RecordingSceneLoadService : ISceneLoadService
+        private sealed class RecordingSceneTransport : ISceneTransport
         {
+            private readonly AddressableSceneTransport _transport = new();
+
             public int MenuLoads { get; private set; }
 
-            public void LoadMenuScene() => MenuLoads++;
-            public void LoadLevelScene() => Assert.Fail("Disabled Boot must not request RoadScene.");
+            public UniTask<Scene> LoadSingleAsync(string sceneKey)
+            {
+                Assert.That(sceneKey, Is.EqualTo(MenuScene));
+                MenuLoads++;
+                return _transport.LoadSingleAsync(sceneKey);
+            }
         }
 
         private ControlledFirstAttempt _step;
@@ -65,7 +75,7 @@ namespace IdleCampaign.Tests.PlayMode
         public IEnumerator ProjectContextRegistersOneInstanceOfEachBootService()
         {
             yield return OpenBoot();
-            yield return WaitFor(() => SceneManager.GetActiveScene().name == MenuScene, "Boot to open the menu");
+            yield return WaitForMenu("Boot to open the menu");
 
             var container = ProjectContext.Instance.Container;
             Assert.That(ResolveSingleBinding<IInitializableAsync>(container), Is.TypeOf<AddressablesManager>());
@@ -82,18 +92,75 @@ namespace IdleCampaign.Tests.PlayMode
 
             var context = ProjectContext.Instance;
             var boot = SceneManager.GetActiveScene();
+            var transitions = context.Container.Resolve<ISceneLoadService>();
             LogAssert.Expect(LogType.Exception, new Regex($"InvalidOperationException: {FailureMessage}"));
             _step.Fail();
-            yield return null;
+            yield return WaitFor(() => transitions.Current.Phase == SceneTransitionPhase.Failed, "Boot failure");
 
             Assert.That(SceneManager.GetActiveScene(), Is.EqualTo(boot));
             Assert.That(_step.Attempts, Is.EqualTo(1));
 
-            yield return SceneManager.LoadSceneAsync(BootScene, LoadSceneMode.Single);
-            yield return WaitFor(() => SceneManager.GetActiveScene().name == MenuScene, "retried Boot to open the menu");
+            var retry = transitions.RetryAsync(transitions.Current.TransitionId);
+            yield return WaitFor(() => retry.Status != UniTaskStatus.Pending, "retried Boot to open the menu");
+            Assert.That(retry.GetAwaiter().GetResult().Status, Is.EqualTo(SceneTransitionStatus.Ready));
+            Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(MenuScene));
 
             Assert.That(ProjectContext.Instance, Is.SameAs(context));
             Assert.That(_step.Attempts, Is.EqualTo(2));
+        }
+
+        [UnityTest]
+        public IEnumerator RetainedAddressablesFailureShowsRestartWithoutRetry()
+        {
+            const string primaryFailure = "Original Addressables initialization failure";
+            const string restartMessage = "Could not initialize game resources. Restart the app.";
+
+            void ArrangeRetainedFailure()
+            {
+                var manager = ProjectContext.Instance.Container.Resolve<IInitializableAsync>();
+                Assert.That(manager, Is.TypeOf<AddressablesManager>());
+                // Arrange IC-45's sticky state without changing Addressables for other tests.
+                var retainedFailure = typeof(AddressablesManager).GetField("_initializationFailure",
+                    BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                Assert.That(retainedFailure, Is.Not.Null);
+                retainedFailure.SetValue(manager, ExceptionDispatchInfo.Capture(new InvalidOperationException(primaryFailure)));
+            }
+
+            ProjectContext.PostInstall += ArrangeRetainedFailure;
+            try
+            {
+                LogAssert.Expect(LogType.Exception, new Regex($"InvalidOperationException: {primaryFailure}"));
+                yield return OpenBoot();
+            }
+            finally
+            {
+                ProjectContext.PostInstall -= ArrangeRetainedFailure;
+            }
+
+            var context = ProjectContext.Instance;
+            var transitions = context.Container.Resolve<ISceneLoadService>();
+            VisualElement overlay = null;
+            yield return WaitFor(() =>
+            {
+                overlay = context.GetComponentsInChildren<UIDocument>(true)
+                    .Select(document => document.rootVisualElement?.Q("RunLoadingOverlay"))
+                    .SingleOrDefault(element => element != null);
+                var message = overlay?.Q<Label>("RunLoadingMessage");
+                return transitions.Current.Phase == SceneTransitionPhase.Failed &&
+                    message?.panel != null && message.worldBound.width > 0;
+            }, "restart instructions on the Boot overlay");
+
+            var failure = transitions.Current;
+            Assert.That(failure.Reason, Is.EqualTo(restartMessage));
+            Assert.That(failure.CanRetry, Is.False);
+            Assert.That(overlay.Q<Label>("RunLoadingMessage").text, Is.EqualTo(restartMessage));
+            Assert.That(overlay.Q<Button>("RetryButton").resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+
+            var retry = transitions.RetryAsync(failure.TransitionId);
+            Assert.That(retry.Status, Is.EqualTo(UniTaskStatus.Succeeded));
+            Assert.That(retry.GetAwaiter().GetResult().Status, Is.EqualTo(SceneTransitionStatus.Busy));
+            Assert.That(transitions.Current, Is.SameAs(failure));
+            Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(BootScene));
         }
 
         [UnityTest]
@@ -114,7 +181,7 @@ namespace IdleCampaign.Tests.PlayMode
                 "both waiters to complete the same attempt");
             first.GetAwaiter().GetResult();
             second.GetAwaiter().GetResult();
-            yield return WaitFor(() => SceneManager.GetActiveScene().name == MenuScene, "ready Boot to open the menu");
+            yield return WaitForMenu("ready Boot to open the menu");
 
             var ready = initialization.EnsureReadyAsync();
             Assert.That(ready.Status, Is.EqualTo(UniTaskStatus.Succeeded));
@@ -125,9 +192,9 @@ namespace IdleCampaign.Tests.PlayMode
         [UnityTest]
         public IEnumerator DisabledBootDoesNotOpenMenuWhenInitializationCompletes()
         {
-            var sceneLoads = new RecordingSceneLoadService();
+            var sceneLoads = new RecordingSceneTransport();
             void RecordSceneLoads() => ProjectContext.Instance.Container
-                .Rebind<ISceneLoadService>().FromInstance(sceneLoads);
+                .Rebind<ISceneTransport>().FromInstance(sceneLoads);
 
             ProjectContext.PostInstall += RecordSceneLoads;
             try
@@ -153,6 +220,11 @@ namespace IdleCampaign.Tests.PlayMode
 
             Assert.That(SceneManager.GetActiveScene(), Is.EqualTo(boot));
             Assert.That(sceneLoads.MenuLoads, Is.Zero);
+
+            controller.enabled = true;
+            yield return WaitForMenu("reenabled Boot to open the menu");
+            Assert.That(sceneLoads.MenuLoads, Is.EqualTo(1));
+            Assert.That(_step.Attempts, Is.EqualTo(1));
         }
 
         private IEnumerator OpenBoot(bool controlFirstAttempt = false)
@@ -188,6 +260,18 @@ namespace IdleCampaign.Tests.PlayMode
             return services[0];
         }
 
+        private static IEnumerator WaitForMenu(string expected)
+        {
+            var transitions = ProjectContext.Instance.Container.Resolve<ISceneLoadService>();
+            yield return WaitFor(() =>
+            {
+                var snapshot = transitions.Current;
+                Assert.That(snapshot.Phase, Is.Not.EqualTo(SceneTransitionPhase.Failed), snapshot.Reason);
+                return snapshot.Phase == SceneTransitionPhase.Idle &&
+                    SceneManager.GetActiveScene().name == MenuScene;
+            }, expected);
+        }
+
         private static IEnumerator WaitFor(Func<bool> ready, string expected)
         {
             double deadline = Time.realtimeSinceStartupAsDouble + 45;
@@ -207,11 +291,23 @@ namespace IdleCampaign.Tests.PlayMode
                 yield break;
 
             _started = false;
+
+            var controller = Object.FindAnyObjectByType<StartSceneController>();
+            if (controller != null)
+                controller.enabled = false;
+
+            _step?.Cancel();
+            _step = null;
+            if (ProjectContext.HasInstance)
+            {
+                var transitions = ProjectContext.Instance.Container.Resolve<ISceneLoadService>();
+                yield return WaitFor(() => transitions.Current.Phase is
+                    SceneTransitionPhase.Idle or SceneTransitionPhase.Failed, "Boot navigation to settle");
+            }
+
             var scene = SceneManager.GetActiveScene();
             SceneManager.SetActiveScene(SceneManager.CreateScene(nameof(BootInitializationTests)));
             yield return SceneManager.UnloadSceneAsync(scene);
-            _step?.Cancel();
-            _step = null;
             if (ProjectContext.HasInstance)
                 Object.Destroy(ProjectContext.Instance.gameObject);
             if (!_hadDispatcher && MainThreadDispatcher.IsInitialized)

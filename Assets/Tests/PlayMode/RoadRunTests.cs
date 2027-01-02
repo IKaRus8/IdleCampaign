@@ -3,9 +3,11 @@ using System.Collections;
 using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Core.Events.Interfaces;
 using Core.ResourceLoader;
 using Core.ScreenManager.Interfaces;
+using Cysharp.Threading.Tasks;
 using Data.Enums;
 using GameInfoModels.Interfaces;
 using GameLogic.Controllers;
@@ -55,9 +57,21 @@ namespace IdleCampaign.Tests.PlayMode
         {
             public int LevelLoads { get; private set; }
 
-            public void LoadLevelScene() => LevelLoads++;
+            public SceneTransitionSnapshot Current { get; } = new(Guid.Empty, SceneTransitionPhase.Idle);
+            public event Action<SceneTransitionSnapshot> Changed { add { } remove { } }
 
-            public void LoadMenuScene() => Assert.Fail("The menu must request RoadScene.");
+            public UniTask<SceneTransitionResult> LoadLevelSceneAsync()
+            {
+                LevelLoads++;
+                return UniTask.FromResult(new SceneTransitionResult(SceneTransitionStatus.Ready));
+            }
+
+            public UniTask<SceneTransitionResult> LoadMenuSceneAsync(CancellationToken beforeLoadCancellation = default)
+                => throw new InvalidOperationException("The menu must request RoadScene.");
+
+            public UniTask<SceneTransitionResult> RetryAsync(Guid transitionId) => throw new NotSupportedException();
+            public UniTask<SceneTransitionResult> BackToMenuAsync(Guid transitionId) => throw new NotSupportedException();
+            public UniTask<SceneTransitionResult> CancelAsync(Guid transitionId) => throw new NotSupportedException();
         }
 
         private IUnit _player;
@@ -148,7 +162,7 @@ namespace IdleCampaign.Tests.PlayMode
         public IEnumerator MenuButtonsRebindAfterDocumentRecreation()
         {
             yield return OpenMenu();
-            var document = Object.FindAnyObjectByType<UIDocument>();
+            var document = GetActiveMenuDocument();
             var owner = document.gameObject;
             var controller = owner.GetComponent<MainMenuController>();
             var sceneLoads = InstallRecordingSceneLoads(controller);
@@ -206,11 +220,13 @@ namespace IdleCampaign.Tests.PlayMode
 
             yield return Click(root, "StoreTab");
             var previousMenuHandle = SceneManager.GetActiveScene().handle;
-            menuContainer.Resolve<ISceneLoadService>().LoadMenuScene();
-            yield return WaitFor(() => SceneManager.GetActiveScene().name == "StartMenuScene" &&
-                SceneManager.GetActiveScene().handle != previousMenuHandle, "a new menu scene");
+            var reopen = menuContainer.Resolve<ISceneLoadService>().LoadMenuSceneAsync();
+            yield return WaitFor(() => reopen.Status != UniTaskStatus.Pending, "a new menu scene");
+            Assert.That(reopen.GetAwaiter().GetResult().Status, Is.EqualTo(SceneTransitionStatus.Ready));
+            Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo("StartMenuScene"));
+            Assert.That(SceneManager.GetActiveScene().handle, Is.Not.EqualTo(previousMenuHandle));
 
-            var reopenedDocument = Object.FindAnyObjectByType<UIDocument>();
+            var reopenedDocument = GetActiveMenuDocument();
             var reopenedRoot = reopenedDocument.rootVisualElement;
             var reopenedLoads = InstallRecordingSceneLoads(reopenedDocument.GetComponent<MainMenuController>());
             yield return WaitFor(() => Visible(reopenedRoot.Q("PlayButton")), "reopened menu layout");
@@ -224,7 +240,7 @@ namespace IdleCampaign.Tests.PlayMode
         public IEnumerator MenuSelectionRendersWhenEarlierSubscriberThrows()
         {
             yield return OpenMenu();
-            var document = Object.FindAnyObjectByType<UIDocument>();
+            var document = GetActiveMenuDocument();
             var controller = document.GetComponent<MainMenuController>();
             var root = document.rootVisualElement;
             yield return WaitFor(() => Visible(root.Q("PlayButton")), "initial menu layout");
@@ -250,7 +266,7 @@ namespace IdleCampaign.Tests.PlayMode
         public IEnumerator MenuReopensDuringFocusLossUnderInputBlock()
         {
             yield return OpenMenu();
-            var document = Object.FindAnyObjectByType<UIDocument>();
+            var document = GetActiveMenuDocument();
             var controller = document.GetComponent<MainMenuController>();
             var sceneLoads = InstallRecordingSceneLoads(controller);
             var root = document.rootVisualElement;
@@ -303,6 +319,9 @@ namespace IdleCampaign.Tests.PlayMode
             controller.enabled = true;
             return sceneLoads;
         }
+
+        private static UIDocument GetActiveMenuDocument() => SceneManager.GetActiveScene().GetRootGameObjects()
+            .SelectMany(root => root.GetComponentsInChildren<UIDocument>()).Single();
 
         private static DiContainer GetActiveSceneContainer() => SceneManager.GetActiveScene().GetRootGameObjects()
             .Select(root => root.GetComponent<SceneContext>()).Single(context => context != null).Container;
@@ -384,13 +403,15 @@ namespace IdleCampaign.Tests.PlayMode
             _hadDispatcher = MainThreadDispatcher.IsInitialized;
             _started = true;
             SceneManager.LoadSceneAsync("Boot", LoadSceneMode.Single);
-            yield return WaitFor(() => SceneManager.GetActiveScene().name == "StartMenuScene", "Boot to open menu");
+            yield return WaitFor(() => SceneManager.GetActiveScene().name == "StartMenuScene" &&
+                ProjectContext.Instance.Container.Resolve<ISceneLoadService>().Current.Phase == SceneTransitionPhase.Idle,
+                "Boot to open menu");
         }
 
         private IEnumerator StartMarch(EncounterRolls rolls = null)
         {
             yield return OpenMenu();
-            var root = Object.FindAnyObjectByType<UIDocument>().rootVisualElement;
+            var root = GetActiveMenuDocument().rootVisualElement;
             yield return WaitFor(() => Visible(root.Q("PlayButton")), "menu layout");
             AssertTab(root, "Home");
             yield return Click(root, "SquadTab");
@@ -416,8 +437,10 @@ namespace IdleCampaign.Tests.PlayMode
             _options = container.Resolve<IUnitOptions>();
             _enemies = container.Resolve<IEnemySquadsProvider>();
             _enemyParent = spawnParents.EnemiesParent;
+            var transitions = ProjectContext.Instance.Container.Resolve<ISceneLoadService>();
             var panel = Object.FindAnyObjectByType<InitGameSceneController>().LoadPanel;
-            yield return WaitFor(() => !panel.activeSelf && units.Units.Count > 0, "DogPBR and hidden loading panel");
+            yield return WaitFor(() => transitions.Current.Phase == SceneTransitionPhase.Idle &&
+                !panel.activeSelf && units.Units.Count > 0, "DogPBR and hidden loading panel");
 
             Assert.That(units.Units, Has.Count.EqualTo(1));
             _player = units.Units[0];
@@ -427,7 +450,7 @@ namespace IdleCampaign.Tests.PlayMode
             yield return CheckForwardMotion();
             Assert.That(_road.EdgeSegmentPos.Value, Is.Zero);
             Assert.That(_enemies.EnemySquads, Is.Empty);
-            Debug.Log("Boot -> Home -> Squad -> Home -> Play -> RoadScene, DogPBR marching, loading panel hidden");
+            Debug.Log("Boot -> Home -> Squad -> Home -> Play -> RoadScene, DogPBR marching after the road transition completed");
         }
 
         private static void SetEncounterRolls(RandomGeneration generation, EncounterRolls rolls)
