@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using System.Text.RegularExpressions;
 using Core.Initialization.Interfaces;
+using Core.ResourceLoader;
+using Core.ResourceLoader.Interfaces;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UI.Interfaces;
@@ -68,7 +70,7 @@ namespace IdleCampaign.Tests.PlayMode
             var container = ProjectContext.Instance.Container;
             Assert.That(ResolveSingleBinding<IInitializableAsync>(container), Is.TypeOf<AddressablesManager>());
             ResolveSingleBinding<BootInitialization>(container);
-            ResolveSingleBinding<IResourceLoadService>(container);
+            Assert.That(ResolveSingleBinding<IResourceLoadService>(container), Is.TypeOf<ResourcesLoadService>());
             ResolveSingleBinding<ISceneLoadService>(container);
         }
 

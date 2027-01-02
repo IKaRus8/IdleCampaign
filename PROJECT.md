@@ -25,9 +25,9 @@ IdleCampaign — мобильная idle-игра на Unity. Отряд авт�
 
 - **Старт и меню.** [ProjectInstaller](Assets/Scripts/DI/Installers/ProjectInstaller.cs) регистрирует общие сервисы загрузки.
   В `Boot` контроллер ждёт готовности Addressables через исполнитель фаз Core. После успеха он запрашивает меню, а при ошибке остаётся в Boot и пишет исключение в журнал. [StartSceneController](Assets/Scripts/UI/UIControllers/StartSceneController.cs) · [BootInitialization](Assets/Scripts/UI/Services/BootInitialization.cs).
-  [SceneLoadService](Assets/Scripts/UI/Services/SceneLoadService.cs) загружает `StartMenuScene`, а по нажатию **Play** — `RoadScene`.
+  [SceneLoadService](Assets/Scripts/UI/Services/SceneLoadService.cs) загружает `StartMenuScene`. В меню [MainMenuPresenter](Assets/Scripts/UI/UIControllers/MainMenuPresenter.cs) хранит выбранную вкладку и по нажатию **Play** запрашивает `RoadScene`.
 - **Отряд.** [RoadSceneMainInstaller](Assets/Scripts/DI/Installers/RoadSceneMainInstaller.cs) связывает зависимости сцены.
-  [SceneLoader](Assets/Scripts/UI/Services/SceneLoader.cs) создаёт бойца по ключу `DogPBR` и добавляет его в отряд.
+  [SceneLoader](Assets/Scripts/GameLogic/Services/SceneLoader.cs) создаёт бойца по ключу `DogPBR` через общую фабрику и регистрирует его в отряде. Панель загрузки показывает состояние этой операции.
 - **Дорога.** [SegmentContainer](Assets/Scripts/GameLogic/Controllers/SegmentContainer.cs) переносит пройденные сегменты вперёд,
   перестраивает NavMesh и обновляет позицию края дороги в `EdgeSegmentPos`.
 - **Противники.** [EnemyManager](Assets/Scripts/GameLogic/Services/EnemyServices/EnemyManager.cs) реагирует на изменение этой позиции.
@@ -43,12 +43,12 @@ IdleCampaign — мобильная idle-игра на Unity. Отряд авт�
 | --- | --- |
 | Unity 6 и C# | Сцены, физика движения и игровая логика |
 | UI Toolkit | [Разметка меню на UXML](Assets/Scripts/UI/UIDocuments/BootUIDocument.uxml) и [стили USS](Assets/Scripts/UI/UIStyle/TabbedMenu.uss) |
-| Addressables 4.2.0 | Загрузка сцен и создание персонажей по [ключам ресурсов](Assets/AddressableAssetsData/AssetGroups) |
+| Addressables 4.2.0 | Загрузка сцен и префабов по [ключам ресурсов](Assets/AddressableAssetsData/AssetGroups) |
 | AI Navigation 2.0.17 | Перестроение NavMesh при переносе дороги и поиск точек для появления врагов |
 | UniTask 2.5.11 | Асинхронная загрузка сцен и префабов |
 | UniRx 7.1.0 | Уведомление о смене позиции крайнего сегмента дороги |
 | [Extenject 9.2.0](Assets/Plugins/Zenject/package.json) | Внедрение зависимостей через API Zenject на уровне проекта и сцены |
-| [IkarGames Core 2.0.0](docs/ic-45-core.md) | Исполнитель обязательного шага инициализации в Boot. Закреплён по Git SHA |
+| [IkarGames Core 2.0.0](docs/ic-45-core.md) | Фазы Boot, загрузка префабов, сроки жизни, события и управление вводом. Закреплён по Git SHA |
 | DOTween 1.2.765 | Зависимость Core. [Readme поставки](Assets/Plugins/DOTween/readme.txt) · [Лицензия](https://dotween.demigiant.com/license.php) |
 
 Зависимости Unity перечислены в [manifest.json](Packages/manifest.json).
@@ -62,7 +62,7 @@ IdleCampaign — мобильная idle-игра на Unity. Отряд авт�
 **Core из WordArena подключён отдельным пакетом Unity.** Первый потребитель в IdleCampaign — инициализация Boot. [Состав пакета и границы подключения](docs/ic-45-core.md).
 За IdleCampaign остаются дорога, отряд, бой, правила забега и прогресса, экраны и их связь с игровыми действиями.
 
-Перенос загрузки ресурсов из `ResourceLoadService` рассматривается в IC-46. Для него предусмотрены проверки создания персонажей, обработки ошибок и освобождения ресурсов при выходе из сцены. [Задача IC-46](AUDIT.md#task-46) · [ResourceLoadService](Assets/Scripts/UI/Services/ResourceLoadService.cs).
+Игровые фабрики создают персонажей из префабов, загруженных Core. Core также предоставляет шину событий и управление вводом для меню и панели загрузки. [Владение ресурсами и привязки UI](docs/ic-46-47-core.md).
 
 ## С чего начать
 

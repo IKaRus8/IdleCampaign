@@ -1,82 +1,48 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine.UIElements;
 
 namespace UI.UIController
 {
-    public class TabbedMenuController
+    internal sealed class TabbedMenuController : IDisposable
     {
-        private const string tabClassName = "tab";
-        private const string currentlySelectedTabClassName = "currentlySelectedTab";
-        private const string unselectedContentClassName = "unselectedContent";
-        private const string tabNameSuffix = "Tab";
-        private const string contentNameSuffix = "Content";
+        private const string SelectedTabClass = "currentlySelectedTab";
+        private const string HiddenContentClass = "unselectedContent";
 
-        private readonly VisualElement root;
-        private readonly List<Button> registeredTabs = new();
+        private readonly Action<MainMenuTab> _selectTab;
+        private readonly List<(MainMenuTab Tab, Button Button, VisualElement Content)> _tabs = new();
 
-        public TabbedMenuController(VisualElement root)
+        public TabbedMenuController(VisualElement root, Action<MainMenuTab> selectTab)
         {
-            this.root = root;
-            RegisterTabCallbacks();
-        }
-
-        public void RegisterTabCallbacks()
-        {
-            UnregisterTabCallbacks();
-            GetAllTabs().ToList(registeredTabs);
-            foreach (Button tab in registeredTabs)
-                tab.RegisterCallback<ClickEvent>(TabOnClick);
-        }
-
-        internal void UnregisterTabCallbacks()
-        {
-            foreach (Button tab in registeredTabs)
-                tab.UnregisterCallback<ClickEvent>(TabOnClick);
-
-            registeredTabs.Clear();
-        }
-
-        private void TabOnClick(ClickEvent evt)
-        {
-            Button clickedTab = evt.currentTarget as Button;
-            if (!TabIsCurrentlySelected(clickedTab))
+            _selectTab = selectTab;
+            foreach (MainMenuTab tab in Enum.GetValues(typeof(MainMenuTab)))
             {
-                GetAllTabs().Where(
-                    (tab) => tab != clickedTab && TabIsCurrentlySelected(tab)
-                ).ForEach(UnselectTab);
-                SelectTab(clickedTab);
+                var button = root.Q<Button>(tab + "Tab");
+                var content = root.Q(tab + "Content");
+                if (button == null || content == null)
+                    continue;
+
+                _tabs.Add((tab, button, content));
+                button.RegisterCallback<ClickEvent, MainMenuTab>(OnTabClick, tab);
             }
         }
-        private static bool TabIsCurrentlySelected(Button tab)
+
+        public void Render(MainMenuTab selectedTab)
         {
-            return tab.ClassListContains(currentlySelectedTabClassName);
+            foreach (var (tab, button, content) in _tabs)
+            {
+                bool selected = tab == selectedTab;
+                button.EnableInClassList(SelectedTabClass, selected);
+                content.EnableInClassList(HiddenContentClass, !selected);
+            }
         }
 
-        private UQueryBuilder<Button> GetAllTabs()
+        public void Dispose()
         {
-            return root.Query<Button>(className: tabClassName);
+            foreach (var (_, button, _) in _tabs)
+                button.UnregisterCallback<ClickEvent, MainMenuTab>(OnTabClick);
         }
 
-        private void SelectTab(Button tab)
-        {
-            tab.AddToClassList(currentlySelectedTabClassName);
-            VisualElement content = FindContent(tab);
-            content.RemoveFromClassList(unselectedContentClassName);
-        }
-
-        private void UnselectTab(Button tab)
-        {
-            tab.RemoveFromClassList(currentlySelectedTabClassName);
-            VisualElement content = FindContent(tab);
-            content.AddToClassList(unselectedContentClassName);
-        }
-
-        private static string GenerateContentName(Button tab) =>
-            tab.name.Replace(tabNameSuffix, contentNameSuffix);
-
-        private VisualElement FindContent(Button tab)
-        {
-            return root.Q(GenerateContentName(tab));
-        }
+        private void OnTabClick(ClickEvent evt, MainMenuTab tab) => _selectTab(tab);
     }
 }

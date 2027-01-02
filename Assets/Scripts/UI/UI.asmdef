@@ -8,8 +8,10 @@
         "UniTask",
         "Core.Initialization",
         "Unity.ResourceManager",
-        "GameInfoModels.Interfaces",
-        "Models.Interfaces"
+        "GameLogic.Interfaces",
+        "Core.Events",
+        "Core.ResourceLoader",
+        "Core.ScreenManager"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

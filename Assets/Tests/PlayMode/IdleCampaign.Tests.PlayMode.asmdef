@@ -1,8 +1,12 @@
 {
     "name": "IdleCampaign.Tests.PlayMode",
     "references": [
+        "Core.Events",
         "Core.Initialization",
+        "Core.ResourceLoader",
+        "Core.ScreenManager",
         "Data",
+        "GameInfoModels",
         "GameInfoModels.Interfaces",
         "GameLogic",
         "GameLogic.Interfaces",
@@ -12,6 +16,8 @@
         "UI.Interfaces",
         "UniRx",
         "UniTask",
+        "Unity.Addressables",
+        "Unity.ResourceManager",
         "Zenject",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

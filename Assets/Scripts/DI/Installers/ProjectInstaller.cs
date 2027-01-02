@@ -1,4 +1,6 @@
+using Core.Events;
 using Core.Initialization.Interfaces;
+using Core.ResourceLoader;
 using UI.Interfaces;
 using UI.Services;
 using Zenject;
@@ -11,7 +13,8 @@ namespace DI.Installers
         {
             Container.Bind<IInitializableAsync>().To<AddressablesManager>().AsSingle();
             Container.Bind<BootInitialization>().AsSingle();
-            Container.Bind<IResourceLoadService>().To<ResourceLoadService>().AsSingle();
+            ResourceLoaderInstaller.Install(Container);
+            EventBusInstaller.Install(Container);
             Container.Bind<ISceneLoadService>().To<SceneLoadService>().AsSingle();
         }
     }

@@ -1,14 +1,16 @@
 ---
 id: IC-47
 title: Подключить общие экраны, события и привязки UI
-status: ToDo
+status: Done
 assignee: []
 created_date: '2026-12-30T08:48:00Z'
-updated_date: '2026-12-30T08:48:00Z'
+updated_date: '2027-01-02T08:22:00Z'
 labels: []
 dependencies:
   - IC-04
   - IC-45
+references:
+  - https://github.com/IKaRus8/IdleCampaign/pull/14
 documentation:
   - AUDIT.md
   - ARCHITECTURE.md
@@ -16,17 +18,8 @@ priority: p1
 ordinal: 47000
 ---
 
-## Description
+## Final Summary
 
-<!-- SECTION:DESCRIPTION:BEGIN -->
-**Ведёт** `developer` · [Пакет Core](../../AUDIT.md#core)
-
-Проверить регистрацию экранов и шины пакета на меню и панели загрузки. Вынести команды из [MainMenuController](../../Assets/Scripts/UI/UIControllers/MainMenuController.cs) в презентер. Представление передаёт ввод, презентер вызывает приложение и отображает подтверждённое состояние. Зафиксировать порядок подписки, повторного входа и освобождения. Выбрать штатный путь для итогового окна до [IC-16](ic-16%20-%20Завершать-забег-при-поражении-и-предлагать-повтор-или-меню.md).
-<!-- SECTION:DESCRIPTION:END -->
-
-## Acceptance Criteria
-<!-- AC:BEGIN -->
-- [ ] #1 Повторное открытие меню и пересоздание дерева UI сохраняют одну реакцию на одно касание. Закрытый экран больше не получает сообщения. Новая привязка видит актуальное состояние, даже если пропустила событие.
-- [ ] #2 При синхронном уведомлении повторный вход видит зафиксированное состояние. Ошибка подписчика не меняет уже принятый исход.
-- [ ] #3 Для [PopupService](../../Assets/Scripts/GameLogic/Services/PopupService.cs) и [ScreenManager](../../Assets/Scripts/UI/Services/ScreenManager.cs) перечислены потребители либо доказано их отсутствие. Новый экран результата будет использовать один путь показа.
-<!-- AC:END -->
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Меню и панель загрузки используют экраны и события Core. Повторная привязка восстанавливает состояние без дублирования команд. Проверены повторный вход, ошибки подписчиков и переход на дорогу на Android 15. [Контракт](../../docs/ic-46-47-core.md) · [PR №14](https://github.com/IKaRus8/IdleCampaign/pull/14).
+<!-- SECTION:FINAL_SUMMARY:END -->

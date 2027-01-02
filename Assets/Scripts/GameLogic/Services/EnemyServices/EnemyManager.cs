@@ -1,7 +1,9 @@
-﻿using GameInfoModels.Interfaces;
+using System;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using GameInfoModels.Interfaces;
 using GameLogic.Interfaces;
 using Models.Interfaces;
-using System;
 using UniRx;
 using UnityEngine;
 
@@ -9,45 +11,64 @@ namespace GameLogic.Services
 {
     public class EnemyManager : IDisposable
     {
-        private readonly IDisposable _disposable;
-        private readonly IEnemySpawner _enemySpawner;
-        private IEnemySquadsProvider _enemySquadsProvider;
+        private const string EnemyKey = "DogPolyart";
 
-        private string enemyKey = "DogPolyart";
+        private readonly IDisposable _segmentSubscription;
+        private readonly IEnemySpawner _enemySpawner;
+        private readonly IEnemySquadsProvider _enemySquadsProvider;
+        private readonly CancellationTokenSource _sceneEnd = new();
+        private readonly CancellationToken _sceneToken;
+
         public EnemyManager(ISegmentContainer segmentContainer, IEnemySpawner enemySpawner,
-							IEnemySquadsProvider enemySquadsProvider)
+            IEnemySquadsProvider enemySquadsProvider)
         {
             _enemySquadsProvider = enemySquadsProvider;
             _enemySpawner = enemySpawner;
-
-            _disposable = segmentContainer.EdgeSegmentPos.Subscribe(SpawnEnemy);
+            _sceneToken = _sceneEnd.Token;
+            _segmentSubscription = segmentContainer.EdgeSegmentPos.Subscribe(OnSegmentMoved);
         }
-        public async void SpawnEnemy(float edgeSegmentPos)
+
+        private void OnSegmentMoved(float edgeSegmentPos)
         {
-			if (edgeSegmentPos == 0)
-            {
-                return;
-            }
-            Vector3 enemyPos = new Vector3(0, 0, edgeSegmentPos);
-            IEnemy enemy = await _enemySpawner.Spawn(enemyPos, enemyKey);
-
-            if (enemy == null)
-            {
-                return;
-            }
-            var squadEnemy = _enemySquadsProvider.CreateNewSquad();
-			squadEnemy.Enemies.Add(enemy);
-
+            if (edgeSegmentPos != 0 && !_sceneToken.IsCancellationRequested)
+                SpawnEnemyAsync(edgeSegmentPos).Forget();
         }
-        public void EnemyDestroy(IEnemy enemyDestroy)
+
+        private async UniTask SpawnEnemyAsync(float edgeSegmentPos)
         {
-            enemyDestroy.IsDead = true;
-            UnityEngine.Object.Destroy(enemyDestroy.EnemyObject);
+            IEnemy enemy = null;
+            var registered = false;
+            try
+            {
+                enemy = await _enemySpawner.Spawn(new Vector3(0, 0, edgeSegmentPos), EnemyKey, _sceneToken);
+                if (enemy == null)
+                    return;
+
+                _sceneToken.ThrowIfCancellationRequested();
+                registered = _enemySquadsProvider.TryAddSquad(enemy);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+            finally
+            {
+                if (!registered && enemy?.EnemyObject != null)
+                    UnityEngine.Object.Destroy(enemy.EnemyObject);
+            }
         }
+
         public void Dispose()
         {
-            _disposable?.Dispose();
-        }
+            if (_sceneToken.IsCancellationRequested)
+                return;
 
+            _segmentSubscription.Dispose();
+            _sceneEnd.Cancel();
+            _sceneEnd.Dispose();
+        }
     }
 }

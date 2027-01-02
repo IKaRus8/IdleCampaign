@@ -1,8 +1,9 @@
-﻿using Cysharp.Threading.Tasks;
+using System;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using GameLogic.Interfaces;
 using Models;
 using Models.Interfaces;
-using UI.Interfaces;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -10,28 +11,41 @@ namespace GameLogic.Services
 {
     public class EnemyFactory : IEnemyFactory
     {
-        private readonly IResourceLoadService _resourceLoadService;
-        private readonly IUIContainerObjectsParents _uiContainerObjectsParents;
-        public EnemyFactory(IResourceLoadService resourceLoadService, IUIContainerObjectsParents uiContainerObjectsParents)
+        private readonly CharacterPrefabFactory _characters;
+        private readonly Transform _parent;
+
+        public EnemyFactory(CharacterPrefabFactory characters, Transform parent)
         {
-            _resourceLoadService = resourceLoadService;
-            _uiContainerObjectsParents = uiContainerObjectsParents;
+            _characters = characters;
+            _parent = parent;
         }
 
-        public async UniTask<IEnemy> CreateEnemy(Vector3 newPos, string enemyKey)
+        public async UniTask<IEnemy> CreateEnemy(Vector3 newPos, string enemyKey, CancellationToken cancellationToken)
         {
-            var parent = _uiContainerObjectsParents.EnemiesParent;
-            var position = parent.TransformPoint(newPos);
-            if (!NavMesh.SamplePosition(position, out var hit, 2f, NavMesh.AllAreas))
+            var clone = await _characters.InstantiateAsync(enemyKey, _parent, cancellationToken, GetWorldPose);
+            try
             {
-                Debug.LogError($"No NavMesh near {position} for {enemyKey}");
-                return null;
+                return new Enemy(clone);
+            }
+            catch
+            {
+                UnityEngine.Object.Destroy(clone);
+                throw;
             }
 
-            // NavMeshAgent binds during instantiation, before the model is constructed.
-            var pose = new Pose(hit.position, parent.rotation * Quaternion.LookRotation(Vector3.back));
-            var enemy = await _resourceLoadService.InstantiateAssetAsync(enemyKey, parent, pose);
-            return enemy == null ? null : new Enemy(enemy);
+            Pose GetWorldPose(NavMeshAgent agent)
+            {
+                if (!agent.TryGetComponent<Rigidbody>(out _))
+                    throw new InvalidOperationException($"{enemyKey} requires a Rigidbody.");
+
+                // The segment may have moved while loading. Find the pose on the current NavMesh.
+                var position = _parent.TransformPoint(newPos);
+                var filter = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
+                if (!NavMesh.SamplePosition(position, out var hit, 2f, filter))
+                    throw new InvalidOperationException($"No NavMesh near {position} for {enemyKey}.");
+
+                return new Pose(hit.position, _parent.rotation * Quaternion.LookRotation(Vector3.back));
+            }
         }
     }
 }
