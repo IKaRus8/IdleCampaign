@@ -320,16 +320,19 @@ class AgentSystemTests(unittest.TestCase):
         self.replace(system.TASK, "## Ответ агента", "### Ответ агента")
         self.assert_rejected(system.TASK, "Ответ агента")
 
-    def test_missing_entry_workflow_link(self):
+    def remove_entry_links(self, path):
         entry = (self.root / "AGENTS.md").read_text(encoding="utf-8")
-        target = rf"\({re.escape(system.WORKFLOW)}(?:#[^)\n]*)?\)"
-        entry, count = re.subn(target, system.WORKFLOW, entry)
+        target = rf"\({re.escape(path)}(?:#[^)\n]*)?\)"
+        entry, count = re.subn(target, path, entry)
         self.assertGreater(count, 0)
         self.write("AGENTS.md", entry)
+
+    def test_missing_entry_workflow_link(self):
+        self.remove_entry_links(system.WORKFLOW)
         self.assert_rejected("AGENTS.md", f"нет ссылки на {system.WORKFLOW}")
 
     def test_missing_entry_skill_link(self):
-        self.replace("AGENTS.md", f"({system.SKILL})", system.SKILL)
+        self.remove_entry_links(system.SKILL)
         self.assert_rejected("AGENTS.md", f"нет ссылки на {system.SKILL}")
 
     def test_required_workflow_skill_links_ignore_comments(self):
