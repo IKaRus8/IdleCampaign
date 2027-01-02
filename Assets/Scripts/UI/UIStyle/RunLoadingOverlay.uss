@@ -1,0 +1,41 @@
+.run-loading-overlay {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background-color: rgb(238, 238, 238);
+}
+
+.run-loading-safe-area {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    padding: 16px;
+    align-items: center;
+    justify-content: center;
+}
+
+.run-loading-content {
+    width: 100%;
+    max-width: 360px;
+}
+
+.run-loading-message {
+    margin: 0;
+    padding: 0;
+    color: black;
+    font-size: 18px;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.run-loading-action {
+    display: none;
+    width: 100%;
+    min-height: 48px;
+    margin: 10px 0 0;
+    font-size: 16px;
+}

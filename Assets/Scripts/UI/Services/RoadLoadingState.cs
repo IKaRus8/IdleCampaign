@@ -4,7 +4,6 @@ using Core.Events.Interfaces;
 using Cysharp.Threading.Tasks;
 using GameLogic.Interfaces;
 using UnityEngine;
-using Zenject;
 
 namespace UI.Services
 {
@@ -23,57 +22,60 @@ namespace UI.Services
         internal RoadLoadingChanged(RoadLoadingState state) => State = state;
     }
 
-    public sealed class RoadLoadingState : IInitializable, IDisposable
+    public sealed class RoadLoadingState : IRoadRunEntry, IDisposable
     {
-        private readonly IAsyncInitialization _initialization;
+        private readonly IRoadRunEntry _run;
         private readonly IEventBus _events;
-        private readonly CancellationTokenSource _observationEnd = new();
         private readonly UniTaskCompletionSource _completion = new();
         private bool _started;
         private bool _disposed;
 
-        public RoadLoadingState(IAsyncInitialization initialization, IEventBus events)
+        public RoadLoadingState(IRoadRunEntry run, IEventBus events)
         {
-            _initialization = initialization;
+            _run = run;
             _events = events;
         }
 
         public RoadLoadingStatus Status { get; private set; } = RoadLoadingStatus.Loading;
         internal UniTask Completion => _completion.Task;
 
-        public void Initialize()
+        public async UniTask PrepareAsync(RunSpec spec, CancellationToken token)
         {
-            if (_started || _disposed)
-                return;
+            if (_disposed)
+                throw new ObjectDisposedException(nameof(RoadLoadingState));
+            if (_started)
+                throw new InvalidOperationException("The road already started preparation.");
 
             _started = true;
-            ObserveInitializationAsync(_observationEnd.Token).Forget();
-        }
-
-        private async UniTask ObserveInitializationAsync(CancellationToken sceneToken)
-        {
-            RoadLoadingStatus status;
-            Exception failure = null;
             try
             {
-                await _initialization.Initialization.Task.AttachExternalCancellation(sceneToken);
-                status = RoadLoadingStatus.Ready;
-            }
-            catch (OperationCanceledException) when (sceneToken.IsCancellationRequested)
-            {
-                return;
+                await _run.PrepareAsync(spec, token);
             }
             catch (OperationCanceledException)
             {
-                status = RoadLoadingStatus.Canceled;
+                await UniTask.SwitchToMainThread();
+                Complete(RoadLoadingStatus.Canceled);
+                throw;
             }
-            catch (Exception exception)
+            catch (Exception)
             {
-                status = RoadLoadingStatus.Failed;
-                failure = exception;
+                await UniTask.SwitchToMainThread();
+                Complete(RoadLoadingStatus.Failed);
+                throw;
             }
+        }
 
-            await UniTask.SwitchToMainThread();
+        public bool TryActivate(Guid attemptId)
+        {
+            if (_disposed || !_run.TryActivate(attemptId))
+                return false;
+
+            Complete(RoadLoadingStatus.Ready);
+            return true;
+        }
+
+        private void Complete(RoadLoadingStatus status)
+        {
             if (_disposed)
                 return;
 
@@ -81,10 +83,7 @@ namespace UI.Services
             Status = status;
             try
             {
-                if (failure != null)
-                    Debug.LogException(failure);
-                if (!_disposed)
-                    _events.Publish(new RoadLoadingChanged(this));
+                _events.Publish(new RoadLoadingChanged(this));
             }
             catch (Exception exception)
             {
@@ -105,15 +104,7 @@ namespace UI.Services
             if (Status == RoadLoadingStatus.Loading)
                 Status = RoadLoadingStatus.Canceled;
 
-            try
-            {
-                _observationEnd.Cancel();
-            }
-            finally
-            {
-                _observationEnd.Dispose();
-                _completion.TrySetResult();
-            }
+            _completion.TrySetResult();
         }
     }
 }

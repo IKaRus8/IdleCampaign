@@ -10,6 +10,9 @@ public class AddressablesManager : IInitializableAsync
 {
     private ExceptionDispatchInfo _initializationFailure;
 
+    internal bool RetainsFailure(Exception failure)
+        => _initializationFailure != null && ReferenceEquals(_initializationFailure.SourceException, failure);
+
     public async UniTask InitializeAsync()
     {
         // Addressables can report success from a retained locator after initialization failed.

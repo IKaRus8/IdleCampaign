@@ -6,7 +6,7 @@ IdleCampaign — мобильная idle-игра на Unity. Отряд авт�
 В прототипе отряд состоит из одного бойца. После его гибели нет экрана итогов и кнопки повтора.
 Вкладки **Store** и **Squad** пока показывают только названия разделов. Награды и сохранение прогресса ещё предстоит реализовать.
 
-[Архитектура и границы модулей](ARCHITECTURE.md) · [Аудит и план разработки](AUDIT.md)
+[Правила и баланс MVP](docs/ic-07-08-mvp.md) · [Архитектура и границы модулей](ARCHITECTURE.md) · [Аудит и план разработки](AUDIT.md)
 
 ## Запуск в Unity Editor
 
@@ -16,18 +16,17 @@ IdleCampaign — мобильная idle-игра на Unity. Отряд авт�
 1. Откройте корень локального проекта в Unity 6000.7.1f1 и дождитесь загрузки пакетов.
 2. Откройте [Boot.unity](Assets/Scenes/Boot.unity) и войдите в Play Mode.
 3. В [главном меню](Assets/Scenes/StartMenuScene.unity) на вкладке **Home** нажмите **Play**. Загрузится [RoadScene](Assets/Scenes/RoadScene.unity).
-4. Дождитесь исчезновения панели загрузки. Отряд начнёт движение. Враги появляются случайно.
+4. Дождитесь исчезновения панели загрузки. После регистрации бойца на NavMesh отряд начнёт движение. Враги появляются случайно.
+
+Во время загрузки дороги **Cancel** возвращает в меню. При ошибке панель указывает этап сбоя — инициализацию ресурсов, загрузку меню, дороги, настроек глав или бойца. **Retry** начинает новый переход после устранения причины. Если Play не удался, **Back to menu** возвращает на Home. При сбое первичной инициализации каталога Addressables исправьте причину и перезапустите игру. [Запуск и настройка глав](docs/ic-10-loading.md)
 
 В [списке сцен сборки](ProjectSettings/EditorBuildSettings.asset) включена только `Boot`. Меню и уровень загружаются по ключам Addressables.
 В [настройках Addressables](Assets/AddressableAssetsData/AddressableAssetSettings.asset) выбран режим `BuildWithPlayer`. Unity собирает каталог и пакеты ресурсов вместе с приложением независимо от настроек редактора. Запуск на телефоне проверяйте отдельно.
 
 ## Как устроен прототип
 
-- **Старт и меню.** [ProjectInstaller](Assets/Scripts/DI/Installers/ProjectInstaller.cs) регистрирует общие сервисы загрузки.
-  В `Boot` контроллер ждёт готовности Addressables через исполнитель фаз Core. После успеха он запрашивает меню, а при ошибке остаётся в Boot и пишет исключение в журнал. [StartSceneController](Assets/Scripts/UI/UIControllers/StartSceneController.cs) · [BootInitialization](Assets/Scripts/UI/Services/BootInitialization.cs).
-  [SceneLoadService](Assets/Scripts/UI/Services/SceneLoadService.cs) загружает `StartMenuScene`. В меню [MainMenuPresenter](Assets/Scripts/UI/UIControllers/MainMenuPresenter.cs) хранит выбранную вкладку и по нажатию **Play** запрашивает `RoadScene`.
-- **Отряд.** [RoadSceneMainInstaller](Assets/Scripts/DI/Installers/RoadSceneMainInstaller.cs) связывает зависимости сцены.
-  [SceneLoader](Assets/Scripts/GameLogic/Services/SceneLoader.cs) создаёт бойца по ключу `DogPBR` через общую фабрику и регистрирует его в отряде. Панель загрузки показывает состояние этой операции.
+- **Старт и меню.** Boot и Play обращаются к проектному сервису переходов. Он принимает один запрос за раз, ждёт готовности Core и загружает нужную сцену через Addressables. Панель перехода живёт в `ProjectContext` и показывает статус и доступные действия. [SceneLoadService](Assets/Scripts/UI/Services/SceneLoadService.cs) · [RunLoadingOverlay](Assets/Scripts/UI/UIControllers/RunLoadingOverlay.cs)
+- **Отряд.** Сессия загруженной `RoadScene` получает снимок запуска и разрешает движение, бой и спавн после регистрации живого `DogPBR` на NavMesh. [RunSession](Assets/Scripts/GameLogic/Services/RunSession.cs) · [SceneLoader](Assets/Scripts/GameLogic/Services/SceneLoader.cs)
 - **Дорога.** [SegmentContainer](Assets/Scripts/GameLogic/Controllers/SegmentContainer.cs) переносит пройденные сегменты вперёд,
   перестраивает NavMesh и обновляет позицию края дороги в `EdgeSegmentPos`.
 - **Противники.** [EnemyManager](Assets/Scripts/GameLogic/Services/EnemyServices/EnemyManager.cs) реагирует на изменение этой позиции.
@@ -62,12 +61,12 @@ IdleCampaign — мобильная idle-игра на Unity. Отряд авт�
 **Core из WordArena подключён отдельным пакетом Unity.** Первый потребитель в IdleCampaign — инициализация Boot. [Состав пакета и границы подключения](docs/ic-45-core.md).
 За IdleCampaign остаются дорога, отряд, бой, правила забега и прогресса, экраны и их связь с игровыми действиями.
 
-Игровые фабрики создают персонажей из префабов, загруженных Core. Core также предоставляет шину событий и управление вводом для меню и панели загрузки. [Владение ресурсами и привязки UI](docs/ic-46-47-core.md).
+Игровые фабрики создают персонажей из префабов, загруженных Core. Core также предоставляет шину событий и управление вводом для меню и сценической панели дороги. [Владение ресурсами и привязки UI](docs/ic-46-47-core.md).
 
 ## С чего начать
 
 Актуальную очередь, статусы и зависимости проверяйте в [Backlog.md](docs/backlog-workflow.md#открыть-очередь).
 
 - **Сборка и запуск.** Набор файлов для Unity 6 подготовлен в [IC-01](AUDIT.md#task-01), редакторские импорты удалены в [IC-02](AUDIT.md#task-02). [IC-03](AUDIT.md#task-03) охватывает сборку Addressables и запуск Android с `Boot`, [IC-04](AUDIT.md#task-04) — ввод в меню.
-- **Проверки и правила игры.** Параллельно можно автоматизировать проверку движения, появления врагов и урона в [IC-05](AUDIT.md#task-05) и описать правила первой версии и исходы забега в [IC-07](AUDIT.md#task-07).
+- **Правила и баланс.** Согласованные главы, исходы забега и стартовые параметры описаны в [GDD MVP](docs/ic-07-08-mvp.md). Работа с авторским каталогом и границы загрузки описаны в [IC-10](docs/ic-10-loading.md).
 - **Переход на Core.** В IC-44 зафиксирована карта операций до подключения. В IC-45 описаны подключение по Git SHA и сверка восьми областей пакета. [Карта IC-44](ARCHITECTURE.md#core-map) · [Интеграция IC-45](docs/ic-45-core.md).

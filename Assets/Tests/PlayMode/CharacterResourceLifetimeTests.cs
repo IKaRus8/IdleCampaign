@@ -138,9 +138,15 @@ namespace IdleCampaign.Tests.PlayMode
         {
             using var road = new SegmentPositions();
             var squads = new RejectingSquads();
-            _manager = new EnemyManager(road, new ControlledSpawner(_factory, _key), squads);
+            var spawner = new ControlledSpawner(_factory, _key);
+            _manager = new EnemyManager(road, spawner, squads);
             road.EdgeSegmentPos.Value = 3;
+            Assert.That(spawner.Requests, Is.Zero);
+
+            _manager.StartSpawning();
+            _manager.StartSpawning();
             yield return WaitFor(() => _provider.Loads == 1, "the enemy prefab request");
+            Assert.That(spawner.Requests, Is.EqualTo(1));
 
             bool releasedWhileCloneAlive = false;
             _provider.OnRelease = () => releasedWhileCloneAlive = squads.RejectedClone != null;
@@ -160,8 +166,10 @@ namespace IdleCampaign.Tests.PlayMode
         {
             using var resources = new PlayerKeyResources(_key);
             var squad = new RejectingPlayers();
-            using var loader = new SceneLoader(new CharacterPrefabFactory(resources), _parent, squad);
-            var initialization = loader.Initialization.Task;
+            var loader = new SceneLoader(new CharacterPrefabFactory(resources), _parent, squad);
+            var chapters = new ChapterCatalogSnapshot(new[] { new ChapterDefinition("first", "forest", 0) });
+            var run = new RunSpec(Guid.NewGuid(), chapters);
+            var initialization = loader.LoadPlayerAsync(run, CancellationToken.None);
             yield return WaitFor(() => _provider.Loads == 1, "the player prefab request");
 
             bool releasedWhileCloneAlive = false;
@@ -211,6 +219,7 @@ namespace IdleCampaign.Tests.PlayMode
             var squads = new EnemySquadsProvider();
             var spawner = new ControlledSpawner(_factory, _key);
             _manager = new EnemyManager(road, spawner, squads);
+            _manager.StartSpawning();
             road.EdgeSegmentPos.Value = 3;
             yield return WaitFor(() => _provider.Loads == 1, "the pending enemy load");
 
@@ -222,6 +231,7 @@ namespace IdleCampaign.Tests.PlayMode
             Assert.That(squads.EnemySquads, Is.Empty);
             Assert.That(_parent.childCount, Is.Zero);
 
+            _manager.StartSpawning();
             road.EdgeSegmentPos.Value = 4;
             Assert.That(spawner.Requests, Is.EqualTo(1));
             _provider.Complete(_prefab);
@@ -238,6 +248,7 @@ namespace IdleCampaign.Tests.PlayMode
             using var road = new SegmentPositions();
             var squads = new EnemySquadsProvider();
             _manager = new EnemyManager(road, new ControlledSpawner(_factory, _key), squads);
+            _manager.StartSpawning();
             road.EdgeSegmentPos.Value = 3;
             yield return WaitFor(() => _provider.Loads == 1, "the live enemy prefab request");
 

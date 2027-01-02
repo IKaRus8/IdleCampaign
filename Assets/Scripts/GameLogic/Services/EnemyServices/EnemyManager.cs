@@ -13,19 +13,30 @@ namespace GameLogic.Services
     {
         private const string EnemyKey = "DogPolyart";
 
-        private readonly IDisposable _segmentSubscription;
+        private readonly ISegmentContainer _segmentContainer;
+        private readonly SingleAssignmentDisposable _segmentSubscription = new();
         private readonly IEnemySpawner _enemySpawner;
         private readonly IEnemySquadsProvider _enemySquadsProvider;
         private readonly CancellationTokenSource _sceneEnd = new();
         private readonly CancellationToken _sceneToken;
+        private bool _spawning;
 
         public EnemyManager(ISegmentContainer segmentContainer, IEnemySpawner enemySpawner,
             IEnemySquadsProvider enemySquadsProvider)
         {
+            _segmentContainer = segmentContainer;
             _enemySquadsProvider = enemySquadsProvider;
             _enemySpawner = enemySpawner;
             _sceneToken = _sceneEnd.Token;
-            _segmentSubscription = segmentContainer.EdgeSegmentPos.Subscribe(OnSegmentMoved);
+        }
+
+        public void StartSpawning()
+        {
+            if (_spawning || _sceneToken.IsCancellationRequested)
+                return;
+
+            _spawning = true;
+            _segmentSubscription.Disposable = _segmentContainer.EdgeSegmentPos.Subscribe(OnSegmentMoved);
         }
 
         private void OnSegmentMoved(float edgeSegmentPos)

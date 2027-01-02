@@ -1,26 +1,23 @@
-using System.Collections;
-using System.Collections.Generic;
-using GameInfoModels.Interfaces;
 using GameLogic.Interfaces;
-using GameLogic.State;
-using GameLogic.StateEnemy;
+using GameLogic.Services;
 using UnityEngine;
 using Zenject;
 
 public class EnemySquadsController : MonoBehaviour
 {
-	private ISquadEnemyStateManager _enemySquadStateManager;
+    private ISquadEnemyStateManager _enemySquadStateManager;
+    private RunSession _run;
 
-	[Inject]
-	void Construct(ISquadEnemyStateManager squadEnemyStateManager)
-	{
-		_enemySquadStateManager = squadEnemyStateManager;
-	}
+    [Inject]
+    private void Construct(ISquadEnemyStateManager squadEnemyStateManager, RunSession run)
+    {
+        _enemySquadStateManager = squadEnemyStateManager;
+        _run = run;
+    }
 
-	private void FixedUpdate()
-	{
-		_enemySquadStateManager.RunState();
-	}
-
-
+    private void FixedUpdate()
+    {
+        if (_run.IsActive)
+            _enemySquadStateManager.RunState();
+    }
 }

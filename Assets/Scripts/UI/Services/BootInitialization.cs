@@ -16,6 +16,11 @@ namespace UI.Services
             _requiredStep = requiredStep;
         }
 
+        internal bool IsReady => _ready;
+
+        internal bool RequiresRestart(Exception failure)
+            => _requiredStep is AddressablesManager addressables && addressables.RetainsFailure(failure);
+
         public async UniTask EnsureReadyAsync()
         {
             await UniTask.SwitchToMainThread();

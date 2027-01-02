@@ -11,7 +11,8 @@
         "GameLogic.Interfaces",
         "Core.Events",
         "Core.ResourceLoader",
-        "Core.ScreenManager"
+        "Core.ScreenManager",
+        "Zenject"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

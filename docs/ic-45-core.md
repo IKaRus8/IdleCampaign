@@ -2,6 +2,8 @@
 
 Пакет `com.ikargames.core` закреплён в UPM по Git SHA `1ae2c183f96f0adc3352703e0f5e890b61e0c570`. В `package.json` указаны версия `2.0.0` и Unity `6000.7.1f1`. В этом коммите уже есть модульные сборки и изменения экономики из раздела README про переход на 3.0. Пример установки из README указывает на тег `v2.0.0`, поэтому для воспроизведения IdleCampaign используйте SHA из манифеста игры. [Ревизия Core](https://github.com/IKaRus8/IkarGamesCore/commit/1ae2c183f96f0adc3352703e0f5e890b61e0c570) · [Манифест Core](https://github.com/IKaRus8/IkarGamesCore/blob/1ae2c183f96f0adc3352703e0f5e890b61e0c570/package.json) · [README](https://github.com/IKaRus8/IkarGamesCore/blob/1ae2c183f96f0adc3352703e0f5e890b61e0c570/README.md) · [Манифест игры](../Packages/manifest.json) · [Lock-файл](../Packages/packages-lock.json).
 
+Описание Boot ниже фиксирует срез IC-45. Проектный переход, обработка ошибок и экран повтора описаны в [IC-10](ic-10-loading.md). Правило первичного отказа инициализации Addressables действует и в новом переходе.
+
 ## Зависимости и граница подключения
 
 - Через OpenUPM пакет требует UniTask `2.5.11` и UniRx `7.1.0`. Из реестра Unity разрешаются Addressables `4.2.0`, Newtonsoft.Json `3.2.2`, UGUI `2.7.0` и встроенные модули `physics2d`, `uielements` и `unitywebrequestwww` версии `1.0.0`. Для Git-зависимости нужны Git в `PATH` и доступ к репозиторию. [Требования пакета](https://github.com/IKaRus8/IkarGamesCore/blob/1ae2c183f96f0adc3352703e0f5e890b61e0c570/README.md#dependencies).
